@@ -1,5 +1,6 @@
 """Idempotent document queue consumer."""
 
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -14,14 +15,14 @@ from sqlalchemy.orm import Session
 from finguard import storage
 from finguard.config import get_settings
 from finguard.database import SessionLocal
-from finguard.models import AnonymizedDocumentContent, Document, ExtractionRun
-from finguard.ocr.normalize import normalize_ocr
-from finguard.ocr.provider import (
-    MockTextractAdapter,
-    OCRProvider,
-    OCRProviderError,
-    get_ocr_provider,
+from finguard.extraction.normalize import to_normalized_data
+from finguard.extraction.provider import (
+    ExtractionProvider,
+    ExtractionProviderError,
+    MockExtractionProvider,
+    get_extraction_provider,
 )
+from finguard.models import AnonymizedDocumentContent, Document, ExtractionRun
 from finguard.pii.redaction import PiiRedactionError, anonymize_text
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class DocumentJob(BaseModel):
     extraction_run_id: UUID | None = None
 
 
-def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = None) -> bool:
+def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | None = None) -> bool:
     document = db.scalar(
         select(Document).where(
             Document.id == job.document_id,
@@ -66,13 +67,13 @@ def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = No
         if changed_id is None:
             return False
 
-    current_provider = provider or get_ocr_provider()
-    if provider is None and isinstance(current_provider, MockTextractAdapter):
+    current_provider = provider or get_extraction_provider()
+    if provider is None and isinstance(current_provider, MockExtractionProvider):
         fixture = {
             "purchase_order": "purchase_order",
             "goods_receipt": "grn",
-        }.get(document.document_type, get_settings().mock_textract_fixture)
-        current_provider = MockTextractAdapter(fixture)
+        }.get(document.document_type, get_settings().mock_extraction_fixture)
+        current_provider = MockExtractionProvider(fixture)
     run = _get_or_create_run(db, job, current_provider)
     if run is None or run.status == "succeeded":
         return False
@@ -86,11 +87,9 @@ def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = No
         db.commit()
 
     try:
-        result = current_provider.detect_text(
-            get_settings().s3_bucket, job.object_key, run.id, document.document_type
-        )
-        normalized_data, field_confidence = normalize_ocr(result)
-        text = "\n".join(line.text for line in result.lines)
+        result = current_provider.extract(job.object_key, document.document_type)
+        normalized_data, field_confidence = to_normalized_data(result.document)
+        text = json.dumps(normalized_data, ensure_ascii=False)
         preserved = [
             str(value)
             for field, value in normalized_data.items()
@@ -99,6 +98,7 @@ def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = No
                 "vendor_gstin",
                 "document_number",
                 "purchase_order_number",
+                "currency",
                 "subtotal",
                 "tax_amount",
                 "total_amount",
@@ -117,8 +117,8 @@ def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = No
         run.status = "failed"
         run.failure_code = (
             exc.failure_code
-            if isinstance(exc, OCRProviderError | PiiRedactionError)
-            else "ocr_provider_error"
+            if isinstance(exc, ExtractionProviderError | PiiRedactionError)
+            else "extraction_provider_error"
         )
         run.completed_at = datetime.now(UTC)
         db.commit()
@@ -145,7 +145,7 @@ def process_job(db: Session, job: DocumentJob, provider: OCRProvider | None = No
 
 
 def _get_or_create_run(
-    db: Session, job: DocumentJob, provider: OCRProvider
+    db: Session, job: DocumentJob, provider: ExtractionProvider
 ) -> ExtractionRun | None:
     if job.extraction_run_id is not None:
         run = db.scalar(

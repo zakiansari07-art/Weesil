@@ -49,6 +49,8 @@ class Settings(BaseModel):
     ocr_provider: str = "mock"
     ocr_space_api_key: str | None = None
     mock_textract_fixture: str = "invoice"
+    mock_extraction_fixture: str = "invoice"
+    extraction_timeout_seconds: float = 60.0
     textract_poll_interval_seconds: float = 2.0
     textract_timeout_seconds: float = 180.0
     embedding_provider: str = "mock"
@@ -86,11 +88,13 @@ class Settings(BaseModel):
             raise ValueError("This migration currently supports 1536-dimensional embeddings")
         return value
 
-    @field_validator("textract_poll_interval_seconds", "textract_timeout_seconds")
+    @field_validator(
+        "extraction_timeout_seconds", "textract_poll_interval_seconds", "textract_timeout_seconds"
+    )
     @classmethod
-    def validate_textract_timeouts(cls, value: float) -> float:
+    def validate_positive_timeouts(cls, value: float) -> float:
         if value <= 0:
-            raise ValueError("Textract polling and timeout settings must be positive")
+            raise ValueError("Extraction and Textract timeout settings must be positive")
         return value
 
     @classmethod
@@ -117,6 +121,12 @@ class Settings(BaseModel):
             ocr_provider=os.getenv("OCR_PROVIDER", "mock").lower(),
             ocr_space_api_key=os.getenv("OCR_SPACE_API_KEY") or None,
             mock_textract_fixture=os.getenv("MOCK_TEXTRACT_FIXTURE", "invoice"),
+            mock_extraction_fixture=(
+                os.getenv("MOCK_EXTRACTION_FIXTURE")
+                or os.getenv("MOCK_TEXTRACT_FIXTURE")
+                or "invoice"
+            ),
+            extraction_timeout_seconds=float(os.getenv("EXTRACTION_TIMEOUT_SECONDS", "60")),
             textract_poll_interval_seconds=float(os.getenv("TEXTRACT_POLL_INTERVAL_SECONDS", "2")),
             textract_timeout_seconds=float(os.getenv("TEXTRACT_TIMEOUT_SECONDS", "180")),
             embedding_provider=os.getenv("EMBEDDING_PROVIDER", "mock").lower(),

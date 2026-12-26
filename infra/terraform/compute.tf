@@ -235,7 +235,8 @@ locals {
     { name = "EMBEDDING_MODEL", value = var.embedding_model },
     { name = "EMBEDDING_DIMENSIONS", value = "1536" },
     { name = "LLM_PROVIDER", value = var.llm_provider },
-    { name = "LLM_MODEL", value = var.llm_model }
+    { name = "LLM_MODEL", value = var.llm_model },
+    { name = "EXTRACTION_TIMEOUT_SECONDS", value = "60" }
   ]
   container_log_configuration = {
     logDriver = "awslogs"
@@ -332,7 +333,7 @@ resource "aws_ecs_task_definition" "worker" {
     essential   = true
     command     = ["python", "-m", "finguard.worker.main"]
     environment = local.backend_environment
-    secrets     = concat(local.database_secrets, local.ocr_space_secrets)
+    secrets     = concat(local.database_secrets, local.openai_secrets)
     logConfiguration = {
       logDriver = "awslogs"
       options = {

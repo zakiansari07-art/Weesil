@@ -179,7 +179,7 @@ variable "worker_memory" {
 }
 
 variable "ocr_provider" {
-  description = "OCR provider for the AWS demo. OCR.space is intended for synthetic demo documents only."
+  description = "Legacy OCR adapter setting retained for compatibility; the worker now uses llm_provider for document extraction."
   type        = string
   default     = "ocr_space"
 
@@ -190,7 +190,7 @@ variable "ocr_provider" {
 }
 
 variable "llm_provider" {
-  description = "Report generator provider. OpenAI requires a value in the created Secrets Manager secret before task launch."
+  description = "Document extraction and report generator provider. OpenAI requires a value in the created Secrets Manager secret before task launch."
   type        = string
   default     = "mock"
 
@@ -218,7 +218,7 @@ variable "embedding_model" {
 }
 
 variable "llm_model" {
-  description = "Structured report generation model."
+  description = "Vision/PDF-capable model for document extraction and structured report generation."
   type        = string
   default     = "gpt-4o-mini"
 }

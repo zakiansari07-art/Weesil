@@ -2,8 +2,8 @@ import json
 from uuid import uuid4
 
 import pytest
+from finguard.extraction.provider import ExtractionProviderError, MockExtractionProvider
 from finguard.models import AnonymizedDocumentContent, Document, ExtractionRun, InvoiceCase, Tenant
-from finguard.ocr.provider import MockTextractAdapter, OCRProviderError
 from finguard.worker import main as worker
 from finguard.worker.main import DocumentJob, process_job
 from pytest import MonkeyPatch
@@ -31,6 +31,9 @@ def test_worker_processes_queued_document_once(
     db_session.add(document)
     db_session.flush()
     monkeypatch.setattr(storage, "head_document", lambda *_: {"ContentLength": 10})
+    monkeypatch.setattr(
+        worker, "get_extraction_provider", lambda: MockExtractionProvider("invoice")
+    )
     job = DocumentJob(tenant_id=tenant.id, document_id=document.id, object_key=document.object_key)
 
     assert process_job(db_session, job) is True
@@ -38,9 +41,12 @@ def test_worker_processes_queued_document_once(
     run = db_session.scalar(select(ExtractionRun).where(ExtractionRun.document_id == document.id))
     assert run is not None
     assert run.status == "succeeded"
+    assert run.provider == "mock"
     assert run.normalized_data is not None
     assert run.normalized_data["document_number"] == "INV-2026-1042"
+    assert len(json.loads(run.normalized_data["line_items"] or "[]")) == 2
     assert run.raw_ocr is not None
+    assert run.raw_ocr["fixture"] == "invoice"
     anonymized = db_session.scalar(
         select(AnonymizedDocumentContent).where(
             AnonymizedDocumentContent.extraction_run_id == run.id
@@ -74,12 +80,16 @@ def test_worker_uses_table_ocr_for_procurement_documents(
     db_session.add(document)
     db_session.flush()
     monkeypatch.setattr(storage, "head_document", lambda *_: {"ContentLength": 10})
-    monkeypatch.setattr(worker, "get_ocr_provider", lambda: MockTextractAdapter("invoice"))
+    monkeypatch.setattr(
+        worker, "get_extraction_provider", lambda: MockExtractionProvider("invoice")
+    )
     job = DocumentJob(tenant_id=tenant.id, document_id=document.id, object_key=document.object_key)
 
     assert process_job(db_session, job) is True
     run = db_session.scalar(select(ExtractionRun).where(ExtractionRun.document_id == document.id))
     assert run is not None and run.normalized_data is not None
+    assert run.normalized_data["document_type"] == "purchase_order"
+    assert run.normalized_data["document_number"] == "PO-7781"
     assert len(json.loads(run.normalized_data["line_items"] or "[]")) == 2
 
 
@@ -105,17 +115,17 @@ def test_worker_persists_failure_and_recovers_in_a_new_run(
     monkeypatch.setattr(storage, "head_document", lambda *_: {"ContentLength": 10})
     job = DocumentJob(tenant_id=tenant.id, document_id=document.id, object_key=document.object_key)
 
-    with pytest.raises(OCRProviderError, match="mock_ocr_failure"):
-        process_job(db_session, job, MockTextractAdapter("failure"))
+    with pytest.raises(ExtractionProviderError, match="mock_extraction_failure"):
+        process_job(db_session, job, MockExtractionProvider("failure"))
     failed_run = db_session.scalar(
         select(ExtractionRun).where(ExtractionRun.document_id == document.id)
     )
     assert failed_run is not None
     assert failed_run.status == "failed"
-    assert failed_run.failure_code == "mock_ocr_failure"
+    assert failed_run.failure_code == "mock_extraction_failure"
     assert document.status == "stored"
 
-    assert process_job(db_session, job, MockTextractAdapter("invoice")) is True
+    assert process_job(db_session, job, MockExtractionProvider("invoice")) is True
     runs = db_session.scalars(
         select(ExtractionRun)
         .where(ExtractionRun.document_id == document.id)

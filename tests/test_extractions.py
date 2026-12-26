@@ -119,6 +119,7 @@ def test_failed_extraction_can_be_retried_as_a_new_run(
     assert response.status_code == 202
     assert response.json()["run_number"] == 2
     assert response.json()["status"] == "queued"
+    assert response.json()["provider"] == "mock"
     assert len(enqueued) == 1
     assert str(enqueued[0][2]) == str(document.object_key)
     assert str(enqueued[0][3]) == response.json()["id"]
