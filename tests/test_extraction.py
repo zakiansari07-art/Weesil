@@ -80,9 +80,7 @@ def test_discriminated_union_selects_type_specific_schema_and_rejects_extra_fiel
     assert isinstance(receipt, GoodsReceiptExtraction)
 
     with pytest.raises(ValidationError):
-        document_adapter.validate_python(
-            {"document_type": "purchase_order", "subtotal": "10.00"}
-        )
+        document_adapter.validate_python({"document_type": "purchase_order", "subtotal": "10.00"})
     with pytest.raises(ValidationError):
         document_adapter.validate_python({"document_type": "invoice", "unexpected": "value"})
     with pytest.raises(ValidationError):
@@ -381,9 +379,7 @@ def test_openai_provider_errors_are_typed(monkeypatch: MonkeyPatch) -> None:
         _settings(),
         client=FakeClient(
             FakeCompletions(
-                SimpleNamespace(
-                    choices=[SimpleNamespace(message=SimpleNamespace(parsed=None))]
-                )
+                SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=None))])
             )
         ),
     )

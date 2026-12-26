@@ -39,9 +39,7 @@ class ExtractionResult(BaseModel):
 class ExtractionProvider(Protocol):
     provider_name: str
 
-    def extract(
-        self, object_key: str, document_type: str | None = None
-    ) -> ExtractionResult: ...
+    def extract(self, object_key: str, document_type: str | None = None) -> ExtractionResult: ...
 
 
 SYSTEM_INSTRUCTIONS = (
@@ -161,9 +159,7 @@ class MockExtractionProvider:
     def __init__(self, fixture: str = "invoice") -> None:
         self.fixture = fixture
 
-    def extract(
-        self, object_key: str, document_type: str | None = None
-    ) -> ExtractionResult:
+    def extract(self, object_key: str, document_type: str | None = None) -> ExtractionResult:
         del object_key, document_type
         if self.fixture == "failure":
             raise ExtractionProviderError("mock_extraction_failure")
@@ -201,9 +197,7 @@ class OpenAIExtractionProvider:
             )
         return self._client
 
-    def extract(
-        self, object_key: str, document_type: str | None = None
-    ) -> ExtractionResult:
+    def extract(self, object_key: str, document_type: str | None = None) -> ExtractionResult:
         client = self._get_client()
         try:
             content = storage.read_document_bytes(object_key)

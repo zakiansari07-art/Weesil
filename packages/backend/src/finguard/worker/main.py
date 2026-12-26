@@ -35,9 +35,7 @@ class DocumentJob(BaseModel):
     extraction_run_id: UUID | None = None
 
 
-def process_job(
-    db: Session, job: DocumentJob, provider: ExtractionProvider | None = None
-) -> bool:
+def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | None = None) -> bool:
     document = db.scalar(
         select(Document).where(
             Document.id == job.document_id,
