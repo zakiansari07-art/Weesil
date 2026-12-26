@@ -26,3 +26,11 @@
 - GRN review now resolves the matching purchase order from the edited/extracted PO number with case-insensitive, trimmed matching (also considering live field edits). This keeps the "Match PO line" dropdown populated immediately after OCR polling without a full page refresh.
 
 **Checks:** frontend lint and typecheck passed.
+
+### Even UI blocks across cases and review pages
+
+- Cases page top grid now uses two equal-width columns with stretched cards; the Upload panel stretches to match the Cases panel height.
+- Invoice review uses equal-width main/aside columns; non-invoice (PO/GRN) review uses a single full-width column so the evidence card no longer leaves an empty strip on the right.
+- Admin panels stretch to equal height. Grids collapse to one column at tablet/mobile widths.
+
+**Checks:** frontend lint and typecheck passed; `git diff --check` passed.

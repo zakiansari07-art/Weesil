@@ -558,3 +558,15 @@ tbody tr:hover { background: #fbfcfb; }
 @media (max-width: 520px) {
   .line-row.invoice-review-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
+
+/* Equal, balanced UI blocks across pages */
+.content-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.side-panel { display: flex; flex-direction: column; }
+.side-panel .upload-card { flex: 1; }
+.review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.review-grid.review-grid-single { grid-template-columns: minmax(0, 1fr); }
+.review-main, .review-aside { align-content: start; }
+.admin-grid { align-items: stretch; }
+@media (max-width: 1100px) {
+  .content-grid, .review-grid { grid-template-columns: minmax(0, 1fr); }
+}
