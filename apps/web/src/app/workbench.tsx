@@ -467,9 +467,16 @@ export default function Workbench() {
   }, [session, selectedDocumentId, extractionPending]);
   const selectedCase = cases.find((invoiceCase) => invoiceCase.id === currentCaseId);
   const selectedVendor = vendors.find((vendor) => vendor.id === selectedCase?.vendor_id);
+  const requestedPoNumber = (
+    fieldEdits.purchase_order_number ||
+    detail.extraction?.effective_data?.purchase_order_number ||
+    ""
+  ).trim().toLowerCase();
   const selectedPo =
     purchaseOrders.find((order) => order.id === selectedPoId) ??
-    purchaseOrders.find((order) => order.number === detail.extraction?.effective_data?.purchase_order_number);
+    (requestedPoNumber
+      ? purchaseOrders.find((order) => order.number.trim().toLowerCase() === requestedPoNumber)
+      : undefined);
   const updateProcurementLine = (index: number, field: keyof ProcurementDraftLine, value: string) => {
     setProcurementLines((current) => current.map((line, row) => row === index ? { ...line, [field]: value } : line));
   };
@@ -1008,7 +1015,7 @@ export default function Workbench() {
     reviews: Object.values(reviews).filter((state) => state === "pending").length,
   };
 
-  const selectedPODocument = selectedPo ?? purchaseOrders.find((order) => order.number === extractionValues.purchase_order_number);
+  const selectedPODocument = selectedPo;
   const pageTitles: Record<WorkspacePage, string> = {
     dashboard: "Dashboard",
     cases: "Cases",

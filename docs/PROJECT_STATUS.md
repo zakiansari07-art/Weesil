@@ -20,3 +20,9 @@
 - Rerunning reconciliation (or validation) now silently saves pending extraction/line corrections first, then refreshes the detail panel from the updated extraction, so edited or removed invoice lines are no longer reset by the follow-up reload.
 
 **Checks:** frontend lint and typecheck passed; `git diff --check` passed.
+
+### Goods receipt PO matching dropdown fix
+
+- GRN review now resolves the matching purchase order from the edited/extracted PO number with case-insensitive, trimmed matching (also considering live field edits). This keeps the "Match PO line" dropdown populated immediately after OCR polling without a full page refresh.
+
+**Checks:** frontend lint and typecheck passed.
