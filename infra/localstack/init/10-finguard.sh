@@ -5,8 +5,12 @@ AWS_CLI=${AWS_CLI:-awslocal}
 ENDPOINT=${LOCALSTACK_ENDPOINT_URL:-http://localhost:4566}
 REGION=${AWS_DEFAULT_REGION:-ap-south-1}
 BUCKET=${S3_BUCKET:-finguard-documents}
-MAIN_QUEUE=finguard-document-jobs
-DLQ=finguard-document-jobs-dlq
+MAIN_QUEUE=${DOCUMENT_QUEUE_URL:-}
+MAIN_QUEUE=${MAIN_QUEUE##*/}
+MAIN_QUEUE=${MAIN_QUEUE:-finguard-document-jobs}
+DLQ=${DOCUMENT_DLQ_URL:-}
+DLQ=${DLQ##*/}
+DLQ=${DLQ:-finguard-document-jobs-dlq}
 
 aws_cmd() {
   if [ "$AWS_CLI" = "aws" ]; then

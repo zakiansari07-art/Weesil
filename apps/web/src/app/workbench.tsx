@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -133,8 +133,8 @@ function shortId(value: string): string {
   return `${value.slice(0, 8)}…${value.slice(-4)}`;
 }
 
-function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: string }) {
-  return <span className={`badge badge-${tone}`}>{children}</span>;
+function Badge({ children, tone = "neutral", spinner = false }: { children: React.ReactNode; tone?: string; spinner?: boolean }) {
+  return <span className={`badge badge-${tone}`}>{spinner && <span className="loading-ring badge-spinner" aria-hidden="true" />}{children}</span>;
 }
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -258,6 +258,7 @@ export default function Workbench() {
   const [busy, setBusy] = useState("");
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const detailDocumentRef = useRef("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [showCaseComposer, setShowCaseComposer] = useState(false);
   const [showVendorComposer, setShowVendorComposer] = useState(false);
@@ -372,9 +373,10 @@ export default function Workbench() {
   useEffect(() => {
     if (!session || !selectedDocumentId) return;
     let active = true;
-    // Show an explicit loading state while tenant-scoped evidence requests resolve.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDetailLoading(true);
+    const switchingDocument = detailDocumentRef.current !== selectedDocumentId;
+    // Show an explicit loading state only when opening a different document, so
+    // background polling refreshes evidence without flashing the loading panel.
+    if (switchingDocument) setDetailLoading(true);
     const load = async () => {
       const [extractions, validations, reconciliations, analyses, review, audit, location] =
         await Promise.all([
@@ -439,6 +441,7 @@ export default function Workbench() {
               amount: values.subtotal ?? "",
             }],
       );
+      detailDocumentRef.current = selectedDocumentId;
       setDetailLoading(false);
     };
     void load().catch((error: unknown) => {
@@ -452,6 +455,16 @@ export default function Workbench() {
   }, [session, selectedDocumentId, refreshKey]);
 
   const selectedDocument = documents.find((document) => document.id === selectedDocumentId);
+  const extractionPending = !!selectedDocumentId && !!selectedDocument && (
+    isDocumentProcessing(selectedDocument) ||
+    (selectedDocument.status === "stored" &&
+      (!detail.extraction || ["queued", "running"].includes(detail.extraction.status)))
+  );
+  useEffect(() => {
+    if (!session || !selectedDocumentId || !extractionPending) return;
+    const timer = window.setInterval(() => setRefreshKey((value) => value + 1), 4_000);
+    return () => window.clearInterval(timer);
+  }, [session, selectedDocumentId, extractionPending]);
   const selectedCase = cases.find((invoiceCase) => invoiceCase.id === currentCaseId);
   const selectedVendor = vendors.find((vendor) => vendor.id === selectedCase?.vendor_id);
   const selectedPo =
@@ -465,6 +478,7 @@ export default function Workbench() {
     { description: "", quantity: "", unit_price: "", amount: "", received_quantity: "", purchase_order_line_id: "" },
   ]);
   const reviewState = detail.review?.state ?? "awaiting_analysis";
+  const selectedDocumentStatus = selectedDocument ? documentDisplayStatus(selectedDocument, reviewState) : "";
   const latestAnalysis = detail.analyses[0] ?? null;
   const extractionValues = detail.extraction?.effective_data ?? {};
   const documentsByCase = useMemo(() => {
@@ -1070,7 +1084,7 @@ export default function Workbench() {
 
           {page === "dashboard" && <section className="dashboard-card panel">
             <div className="panel-heading"><div><h2>Work in progress</h2><p>Open a document to continue extraction verification or invoice review.</p></div><Link className="button button-secondary button-sm" href="/cases">View cases</Link></div>
-            {documents.length ? <div className="dashboard-documents">{documents.slice(0, 5).map((document) => <button className="dashboard-document" key={document.id} type="button" onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={17} /></span><span><strong>{fieldFromFilename(document.filename, "Document")}</strong><small>{document.document_type.replaceAll("_", " ")} · {dateLabel(document.created_at)}</small></span><Badge tone={statusTone(document.failure_code ? "failed" : document.status)}>{document.failure_code ? "Failed" : labelStatus(document.status)}</Badge></button>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="file" size={22} /></span><strong>No cases yet</strong><span>Create a case to start with a purchase order.</span></div>}
+            {documents.length ? <div className="dashboard-documents">{documents.slice(0, 5).map((document) => { const displayStatus = documentDisplayStatus(document, reviews[document.id]); return <button className="dashboard-document" key={document.id} type="button" onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={17} /></span><span><strong>{fieldFromFilename(document.filename, "Document")}</strong><small>{document.document_type.replaceAll("_", " ")} · {dateLabel(document.created_at)}</small></span><Badge tone={statusTone(displayStatus)} spinner={isDocumentProcessing(document)}>{labelStatus(displayStatus)}</Badge></button>; })}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="file" size={22} /></span><strong>No cases yet</strong><span>Create a case to start with a purchase order.</span></div>}
           </section>}
 
           {page === "cases" && <div className="content-grid">
@@ -1090,10 +1104,9 @@ export default function Workbench() {
                     {canWrite && <button className="button button-danger-outline button-sm" type="button" disabled={!!busy} onClick={() => void runAction("case-delete", () => deleteCase(invoiceCase))}>Delete case</button>}
                   </div>
                   {isExpanded && <div className="case-document-list">{caseDocs.length ? caseDocs.map((document) => {
-                    const review = reviews[document.id] ?? "awaiting_analysis";
-                    const processing = document.document_type === "invoice" ? review : document.verified_at ? "verified" : document.status === "stored" ? "needs_verification" : document.status;
+                    const processing = documentDisplayStatus(document, reviews[document.id]);
                     return <div className={`case-document-row ${selectedDocumentId === document.id ? "selected" : ""}`} key={document.id}>
-                      <button type="button" className="case-document-open" onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={16} /></span><span><strong>{document.document_type === "purchase_order" ? "PO" : document.document_type === "goods_receipt" ? "GRN" : "Invoice"}: {fieldFromFilename(document.filename, "Document")}</strong><small>{dateLabel(document.created_at)}</small></span><Badge tone={statusTone(processing)}>{labelStatus(processing)}</Badge></button>
+                      <button type="button" className="case-document-open" onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={16} /></span><span><strong>{document.document_type === "purchase_order" ? "PO" : document.document_type === "goods_receipt" ? "GRN" : "Invoice"}: {fieldFromFilename(document.filename, "Document")}</strong><small>{dateLabel(document.created_at)}</small></span><Badge tone={statusTone(processing)} spinner={isDocumentProcessing(document)}>{labelStatus(processing)}</Badge></button>
                       {canWrite && <button className="button button-danger-outline button-sm" type="button" disabled={!!busy} onClick={() => void runAction("document-delete", () => deleteDocument(document))}>Delete</button>}
                     </div>;
                   }) : <div className="empty-inline case-empty">No documents uploaded to this case.</div>}</div>}
@@ -1116,7 +1129,7 @@ export default function Workbench() {
 
           {page === "reviews" && <section className="panel reviews-list">
             <div className="panel-heading"><div><h2>Invoice reviews</h2><p>{reviewDocuments.length} invoices in this workspace</p></div></div>
-            {reviewDocuments.length ? <div className="review-queue">{reviewDocuments.map((document) => <button className="review-queue-row" type="button" key={document.id} onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={17} /></span><span className="review-queue-copy"><strong>{fieldFromFilename(document.filename, "Invoice")}</strong><small>{vendors.find((vendor) => vendor.id === cases.find((invoiceCase) => invoiceCase.id === document.case_id)?.vendor_id)?.name ?? "Supplier not linked"}</small></span><Badge tone={statusTone(document.failure_code ? "failed" : reviews[document.id] ?? document.status)}>{document.failure_code ? "Failed" : labelStatus(reviews[document.id] ?? document.status)}</Badge><Icon name="arrow" size={16} /></button>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="shield" size={22} /></span><strong>No invoices to review</strong><span>Invoices appear here after they are uploaded to a case.</span><Link className="button button-secondary button-sm" href="/cases">Go to cases</Link></div>}
+            {reviewDocuments.length ? <div className="review-queue">{reviewDocuments.map((document) => { const displayStatus = documentDisplayStatus(document, reviews[document.id]); return <button className="review-queue-row" type="button" key={document.id} onClick={() => openDocument(document)}><span className="file-icon"><Icon name="file" size={17} /></span><span className="review-queue-copy"><strong>{fieldFromFilename(document.filename, "Invoice")}</strong><small>{vendors.find((vendor) => vendor.id === cases.find((invoiceCase) => invoiceCase.id === document.case_id)?.vendor_id)?.name ?? "Supplier not linked"}</small></span><Badge tone={statusTone(displayStatus)} spinner={isDocumentProcessing(document)}>{labelStatus(displayStatus)}</Badge><Icon name="arrow" size={16} /></button>; })}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="shield" size={22} /></span><strong>No invoices to review</strong><span>Invoices appear here after they are uploaded to a case.</span><Link className="button button-secondary button-sm" href="/cases">Go to cases</Link></div>}
           </section>}
 
           {page === "admin" && session.role === "admin" && <section className="admin-grid" aria-label="Workspace administration">
@@ -1136,16 +1149,16 @@ export default function Workbench() {
           {(page === "cases" || page === "reviews") && selectedDocument && <section className="review-workspace">
             <div className="review-header">
               <div className="review-title"><Link className="back-link" href={page === "reviews" ? "/reviews" : "/cases"}>← {page === "reviews" ? "All reviews" : "All cases"}</Link><div className="review-document-title"><span className="file-icon large"><Icon name="file" size={18} /></span><div><span className="eyebrow">{selectedDocument.document_type === "purchase_order" ? "PURCHASE ORDER REVIEW" : selectedDocument.document_type === "goods_receipt" ? "GOODS RECEIPT REVIEW" : "INVOICE REVIEW"}</span><h2>{fieldEdits.document_number || selectedDocument.filename}</h2><p>{selectedVendor?.name ?? fieldEdits.vendor_name ?? "Supplier not linked"} <span>·</span> {selectedDocument.document_type === "invoice" ? money(fieldEdits.total_amount) : "Verify extracted details"}</p></div></div></div>
-              <div className="review-header-actions"><Badge tone={statusTone(selectedDocument.document_type === "invoice" ? reviewState : detail.extraction?.status === "succeeded" ? "needs_verification" : selectedDocument.status)}>{selectedDocument.document_type === "invoice" ? labelStatus(reviewState) : detail.extraction?.status === "succeeded" ? "Needs verification" : labelStatus(selectedDocument.status)}</Badge>{detail.downloadUrl && <a className="button button-secondary button-sm" href={detail.downloadUrl} target="_blank" rel="noreferrer">View source file <Icon name="arrow" size={14} /></a>}</div>
+              <div className="review-header-actions"><Badge tone={statusTone(selectedDocumentStatus)} spinner={isDocumentProcessing(selectedDocument)}>{labelStatus(selectedDocumentStatus)}</Badge>{detail.downloadUrl && <a className="button button-secondary button-sm" href={detail.downloadUrl} target="_blank" rel="noreferrer">View source file <Icon name="arrow" size={14} /></a>}</div>
             </div>
 
             {selectedDocument.document_type === "invoice" ? <div className="step-strip">
               <Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={["uploaded", "queued"].includes(selectedDocument.status)} number="01" />
-              <Stage label="Extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued"} number="02" />
+              <Stage label="Extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || detail.extraction?.status === "queued" || detail.extraction?.status === "running"} number="02" />
               <Stage label="Validate" done={!!detail.validation} active={!!detail.extraction && !detail.validation} number="03" />
               <Stage label="Reconcile" done={!!detail.reconciliation} active={!!detail.validation && !detail.reconciliation} number="04" />
               <Stage label="Human review" done={reviewState === "approved" || reviewState === "rejected"} active={reviewState === "pending"} number="05" />
-            </div> : <div className="step-strip"><Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={selectedDocument.status === "queued"} number="01" /><Stage label="OCR extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued"} number="02" /><Stage label="Verify and save evidence" done={false} active={detail.extraction?.status === "succeeded"} number="03" /></div>}
+            </div> : <div className="step-strip"><Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={selectedDocument.status === "queued"} number="01" /><Stage label="OCR extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || detail.extraction?.status === "queued" || detail.extraction?.status === "running"} number="02" /><Stage label="Verify and save evidence" done={false} active={detail.extraction?.status === "succeeded"} number="03" /></div>}
 
             {detailLoading ? <div className="empty-state detail-loading"><span className="loading-ring" />Loading document evidence…</div> : selectedDocument.failure_code ? <div className="alert alert-error">Processing failed: {selectedDocument.failure_code}. Check the worker and retry after resolving the issue.</div> : detail.extraction?.status === "failed" ? <div className="alert alert-error extraction-error"><div><strong>OCR extraction failed</strong><p>{extractionFailureMessage(detail.extraction.failure_code)}</p></div><button className="button button-secondary button-sm" type="button" disabled={!!busy} onClick={() => void runAction("extraction-retry", async () => { if (!session || !selectedDocumentId) return; await apiRequest(session, `/documents/${selectedDocumentId}/extractions/retry`, { method: "POST" }); setNotice("Extraction retry queued. This panel will refresh as it completes."); })}>{busy === "extraction-retry" ? "Retrying…" : "Retry extraction"}</button></div> : detail.extraction?.status === "queued" || detail.extraction?.status === "running" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Extraction is running</strong><p>The worker is processing the uploaded document. This panel refreshes automatically.</p><Badge tone={statusTone(detail.extraction.status)}>{labelStatus(detail.extraction.status)}</Badge></div></div> : selectedDocument.status !== "stored" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Secure processing in progress</strong><p>The worker is checking the uploaded file, extracting fields and redacting OCR text. This panel refreshes automatically.</p><Badge tone={statusTone(selectedDocument.status)}>{labelStatus(selectedDocument.status)}</Badge></div></div> : !detail.extraction ? <div className="alert alert-warning">The document is stored, but no extraction run is available yet. Refresh in a moment or check worker logs.</div> : <div className="review-grid">
               <div className="review-main">
@@ -1257,6 +1270,19 @@ function labelStatus(status: string): string {
     succeeded: "Complete",
   };
   return words[status] ?? status.replaceAll("_", " ");
+}
+
+function isDocumentProcessing(document: DocumentRecord): boolean {
+  return ["pending_upload", "uploaded", "queued"].includes(document.status);
+}
+
+function documentDisplayStatus(document: DocumentRecord, reviewState?: string): string {
+  if (document.failure_code) return "failed";
+  if (isDocumentProcessing(document)) return document.status;
+  if (document.status === "failed") return "failed";
+  if (document.document_type === "invoice") return reviewState ?? "awaiting_analysis";
+  if (document.verified_at) return "verified";
+  return document.status === "stored" ? "needs_verification" : document.status;
 }
 
 function fieldFromFilename(filename: string, fallback: string): string {
