@@ -179,7 +179,7 @@ tbody tr:hover { background: #fbfcfb; }
 .step-strip { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 13px; padding: 10px 12px; border: 1px solid #e7ece7; border-radius: 7px; background: white; }
 .detail-loading { min-height: 140px; }
 .upload-case { margin-top: 12px; }
-.upload-case select { padding: 8px; font-size: 9px; }
+.upload-case select { padding: 10px 11px; font-size: 12px; }
 .workspace-panel > .panel-heading { padding: 0 0 14px; }
 .case-picker { max-width: 210px; padding: 7px 9px; border: 1px solid #e1e8e2; border-radius: 6px; color: #53645a; background: white; font-size: 10px; }
 .workflow-stages { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 15px; padding: 12px 14px; border: 1px solid #edf1ed; border-radius: 7px; background: #fbfcfb; }
@@ -570,3 +570,234 @@ tbody tr:hover { background: #fbfcfb; }
 @media (max-width: 1100px) {
   .content-grid, .review-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Give the interactive review column the visual focus and keep the side column comfortable */
+.page-content { width: min(1720px, 100%); }
+.review-grid { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+.review-grid.review-grid-single { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1280px) {
+  .review-grid { grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 16px; }
+}
+@media (max-width: 1100px) {
+  .review-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Breathing room between stacked upload form fields */
+.upload-card .field + .field { margin-top: 14px; }
+.upload-card .upload-case + .field { margin-top: 15px; }
+
+/* Keep upload form selects identical in size and typography */
+.upload-card .field select { width: 100%; padding: 10px 11px; font-size: 12px; font-weight: 600; line-height: normal; }
+
+/* Larger, more readable dashboard and case review workspace */
+body { font-size: 15px; }
+.sidebar { width: 244px; padding: 28px 16px 16px; }
+.main-column { margin-left: 244px; }
+.sidebar-brand { padding-bottom: 38px; font-size: 18px; }
+.sidebar-brand .brand-mark { width: 34px; height: 34px; font-size: 19px; }
+.workspace-label { padding: 0 12px 12px; font-size: 10px; }
+.side-nav { gap: 6px; }
+.nav-item { min-height: 44px; gap: 12px; padding: 0 12px; font-size: 14px; }
+.nav-item svg { width: 18px; height: 18px; }
+.nav-count { font-size: 11px; }
+.stack-indicator { padding: 14px 10px; font-size: 12px; }
+.account-copy strong { font-size: 13px; }
+.account-copy small { font-size: 11px; }
+.avatar { width: 34px; height: 34px; }
+.topbar { min-height: 68px; padding: 0 34px; }
+.breadcrumbs { font-size: 13px; }
+.tenant-chip, .tenant-chip b { font-size: 12px; }
+.page-content { width: min(1900px, 100%); padding-top: 38px; padding-right: clamp(24px, 2.5vw, 48px); padding-left: clamp(24px, 2.5vw, 48px); }
+.page-heading { margin-bottom: 28px; }
+.page-heading h1 { font-size: clamp(28px, 2.3vw, 36px); }
+.page-heading p, .panel-heading p, .section-heading p { font-size: 14px; }
+.eyebrow, .section-kicker { font-size: 12px; }
+.button { min-height: 42px; padding: 0 16px; border-radius: 8px; font-size: 14px; }
+.button-sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.button-quiet { min-height: 36px; }
+.text-button { font-size: 13px; }
+.badge { min-height: 24px; padding: 3px 10px; font-size: 12px; }
+.panel, .composer-card { border-radius: 12px; }
+.panel-heading { padding: 22px 24px 18px; gap: 18px; }
+.panel-heading h2, .panel-heading h3 { margin-bottom: 6px; font-size: 18px; }
+.panel-heading.compact { padding: 0 0 16px; }
+.metrics-grid { gap: 18px; margin-bottom: 24px; }
+.metric-card { min-height: 128px; padding: 20px 22px; column-gap: 14px; border-radius: 12px; }
+.metric-icon { width: 44px; height: 44px; border-radius: 12px; }
+.metric-icon svg { width: 24px; height: 24px; }
+.metric-label { font-size: 14px; }
+.metric-card strong { font-size: 32px; }
+.metric-card small { right: 20px; bottom: 18px; font-size: 12px; }
+.composer-card { margin-bottom: 24px; padding: 24px; }
+.composer-heading h2 { font-size: 18px; }
+.dashboard-document, .review-queue-row { gap: 15px; padding: 17px 24px; }
+.file-icon { width: 38px; height: 38px; border-radius: 9px; }
+.file-icon svg { width: 20px; height: 20px; }
+.dashboard-document strong, .review-queue-copy strong { font-size: 15px; }
+.dashboard-document small, .review-queue-copy small { font-size: 13px; }
+.empty-state { min-height: 260px; gap: 13px; font-size: 14px; }
+.empty-state strong { font-size: 17px; }
+.empty-icon { width: 52px; height: 52px; }
+.empty-icon svg { width: 26px; height: 26px; }
+.content-grid { gap: 20px; }
+.case-card-heading { gap: 12px; padding: 14px 18px; }
+.case-expand { gap: 13px; }
+.case-expand-mark { width: 32px; height: 32px; font-size: 21px; }
+.case-heading-copy { gap: 4px; }
+.case-heading-copy strong, .case-document-open strong { font-size: 15px; }
+.case-heading-copy small, .case-document-open small { font-size: 12px; }
+.case-document-list { padding: 0 18px 12px 58px; }
+.case-document-row { gap: 12px; padding: 11px 0; }
+.case-document-open { gap: 12px; }
+.side-panel { padding: 20px; }
+.upload-card { margin: 0 8px 12px; padding: 18px; }
+.upload-heading strong { font-size: 14px; }
+.upload-heading small { font-size: 12px; }
+.field { gap: 8px; font-size: 14px; }
+.field > span { line-height: 1.35; }
+.field small { font-size: 12px; }
+.field input, .field select, .field textarea, .line-row input { padding: 11px 13px; border-radius: 8px; font-size: 15px; }
+.field-grid { gap: 16px; }
+.field-grid .field { gap: 8px; font-size: 14px; }
+.field-grid .field input, .field-grid .field select { min-height: 46px; padding: 11px 13px; font-size: 15px; }
+.upload-case { margin-top: 15px; }
+.upload-card .upload-case + .field { margin-top: 17px; }
+.upload-card .field + .field { margin-top: 16px; }
+.upload-card .field select { width: 100%; padding: 11px 13px; font-size: 15px; font-weight: 600; line-height: normal; }
+.upload-input { gap: 10px; margin-top: 14px; padding: 12px 13px; font-size: 13px; }
+.upload-actions { margin-top: 13px; }
+.synthetic-link { margin-top: 12px; font-size: 12px; }
+.review-workspace { margin-top: 24px; padding: clamp(22px, 2vw, 34px); border-radius: 12px; }
+.review-header { gap: 20px; margin-bottom: 20px; }
+.back-link { font-size: 13px; }
+.review-document-title { gap: 14px; }
+.file-icon.large { width: 46px; height: 46px; border-radius: 12px; }
+.review-document-title h2 { margin: 5px 0; font-size: 22px; }
+.review-document-title p { font-size: 13px; }
+.step-strip { margin-bottom: 20px; padding: 14px 18px; border-radius: 9px; }
+.stage { gap: 9px; font-size: 13px; }
+.stage-number { width: 30px; height: 30px; font-size: 13px; }
+.review-grid { gap: 24px; }
+.evidence-panel, .meta-panel { padding: 22px; }
+.section-heading { gap: 16px; margin-bottom: 18px; }
+.section-heading h3 { margin-bottom: 6px; font-size: 19px; }
+.section-kicker { margin-bottom: 7px; font-size: 11px; }
+.processing-card { gap: 16px; padding: 24px; }
+.processing-card strong { font-size: 15px; }
+.processing-card p { font-size: 13px; }
+.loading-ring { width: 28px; height: 28px; }
+.alert { padding: 13px 15px; font-size: 13px; }
+.action-bar { padding: 14px 16px; }
+.action-bar strong { font-size: 14px; }
+.action-bar small { font-size: 12px; }
+.inline-note { font-size: 13px; }
+.finding-empty { gap: 10px; padding: 14px 12px; font-size: 13px; }
+.finding-list { margin-top: 10px; }
+.finding-row { gap: 11px; padding: 14px 2px; }
+.finding-copy strong { font-size: 14px; }
+.finding-copy p { margin: 7px 0; font-size: 13px; }
+.finding-copy small { font-size: 12px; }
+.finding-copy details, .snapshot { margin-top: 9px; font-size: 12px; }
+.procurement-block { gap: 12px; margin-top: 20px; padding-top: 18px; }
+.po-select { max-width: 340px; }
+.po-select select { padding: 10px 12px; font-size: 14px; }
+.po-summary { gap: 7px; padding: 13px 15px; font-size: 13px; }
+.nested-form { gap: 12px; padding: 15px; }
+.nested-form .field input { padding: 10px 12px; font-size: 14px; }
+.line-editor-heading { margin-top: 20px; margin-bottom: 11px; }
+.line-editor-heading strong { font-size: 14px; }
+.line-editor-heading small { font-size: 12px; }
+.line-editor { gap: 9px; }
+.line-number { font-size: 12px; }
+.line-row input { min-height: 44px; padding: 10px 12px; font-size: 14px; }
+.invoice-review-row .text-button, .add-line { font-size: 13px; }
+.reconciliation-result { margin-top: 14px; padding: 14px; }
+.result-header { font-size: 14px; }
+.report-card { margin-top: 16px; padding: 18px; }
+.report-summary { gap: 13px; }
+.report-spark { width: 32px; height: 32px; }
+.report-summary strong { font-size: 14px; }
+.report-summary p, .explanation p { font-size: 13px; }
+.explanation { padding: 13px 0; }
+.explanation small, .explanation-id { font-size: 12px; }
+.policy-citations { gap: 10px; margin-top: 15px; font-size: 13px; }
+.policy-citations b { font-size: 13px; }
+.policy-citations small { font-size: 11px; }
+.policy-citations p { font-size: 12px; }
+.meta-list { gap: 14px; }
+.meta-list dt, .meta-list dd { font-size: 13px; }
+.meta-list dd.mono { font-size: 12px; }
+.meta-list .meta-total dd { font-size: 18px; }
+.history-row strong { font-size: 13px; }
+.history-row small { font-size: 11px; }
+.history-count { width: 26px; height: 26px; font-size: 11px; }
+.small-empty { padding: 6px 0; font-size: 13px; }
+.audit-event strong { font-size: 13px; }
+.audit-event small { font-size: 11px; }
+.audit-event p { font-size: 12px; }
+.decision-result strong { font-size: 15px; }
+.decision-result p { font-size: 13px; }
+.decision-result small { font-size: 12px; }
+.approval-context { padding: 12px; font-size: 12px; }
+.no-payment-note { font-size: 12px; }
+.empty-inline strong { font-size: 14px; }
+.empty-inline p { font-size: 13px; }
+.page-footer { font-size: 12px; }
+@media (min-width: 1101px) {
+  .line-row.invoice-review-row { grid-template-columns: 32px minmax(190px, 2fr) repeat(3, minmax(104px, .8fr)) auto; gap: 10px; }
+}
+@media (min-width: 761px) {
+  .procurement-review-row { grid-template-columns: 40px minmax(220px, 2fr) repeat(3, minmax(112px, 1fr)) auto; gap: 10px; }
+  .procurement-review-row:has(select) { grid-template-columns: 40px minmax(220px, 2fr) minmax(200px, 1.5fr) minmax(130px, 1fr) auto; }
+}
+@media (max-width: 1280px) {
+  .review-grid { gap: 16px; }
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .sidebar { width: 214px; }
+  .main-column { margin-left: 214px; }
+  .page-content { padding-right: 24px; padding-left: 24px; }
+  .topbar { padding: 0 24px; }
+}
+@media (max-width: 760px) {
+  .sidebar { width: 100%; padding: 12px 16px; }
+  .sidebar-brand { padding: 0; font-size: 17px; }
+  .sidebar-brand .brand-mark { width: 30px; height: 30px; font-size: 16px; }
+  .main-column { margin-left: 0; }
+  .nav-item { min-height: 38px; padding: 0 10px; font-size: 13px; }
+  .topbar { min-height: 56px; padding: 0 16px; }
+  .page-content { padding: 24px 16px 0; }
+  .page-heading h1 { font-size: 26px; }
+  .page-heading p { font-size: 13px; }
+  .metrics-grid { gap: 12px; margin-bottom: 18px; }
+  .metric-card { min-height: 110px; padding: 15px; column-gap: 10px; }
+  .metric-icon { width: 36px; height: 36px; }
+  .metric-label { font-size: 12px; }
+  .metric-card strong { font-size: 26px; }
+  .metric-card small { right: 12px; bottom: 11px; font-size: 10px; }
+  .panel-heading { padding: 18px 16px 14px; }
+  .panel-heading h2, .panel-heading h3 { font-size: 16px; }
+  .dashboard-document, .review-queue-row { padding: 14px 16px; }
+  .case-card-heading { padding: 12px 14px; }
+  .case-document-list { padding-left: 42px; }
+  .side-panel { padding: 16px; }
+  .review-workspace { padding: 16px; }
+  .evidence-panel, .meta-panel { padding: 16px; }
+  .section-heading h3 { font-size: 17px; }
+  .review-document-title h2 { font-size: 19px; }
+  .stage { font-size: 0; }
+  .step-strip { padding: 10px 12px; }
+  .line-row input, .field input, .field select, .field textarea { font-size: 14px; }
+  .upload-card .field select { font-size: 14px; }
+  .field-grid .field input, .field-grid .field select { font-size: 14px; }
+  .review-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .review-aside { grid-template-columns: 1fr; }
+  .metric-card small { position: static; grid-column: 2; }
+}
+
+/* Keep the upload panel compact with no stretched empty area */
+.side-panel { align-self: start; }
+.side-panel .upload-card { flex: 0 0 auto; margin-bottom: 0; }

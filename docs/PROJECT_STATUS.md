@@ -34,3 +34,34 @@
 - Admin panels stretch to equal height. Grids collapse to one column at tablet/mobile widths.
 
 **Checks:** frontend lint and typecheck passed; `git diff --check` passed.
+
+### Review layout prioritizes the main interaction column
+
+- Widened the desktop review canvas and changed the invoice review grid to a 1.6:1 split (main evidence column larger, side column with a 320px minimum), so both columns have room while the interactive review column is the focal area. Collapses to one column below 1100px.
+
+**Checks:** frontend lint and typecheck passed; `git diff --check` passed.
+
+### Upload form field spacing
+
+- Added vertical spacing between the stacked Invoice case / Document type fields in the Upload a document card for cleaner separation.
+
+**Checks:** frontend lint and typecheck passed; web responded 200; `git diff --check` passed.
+
+### Match upload dropdown sizing
+
+- Invoice case select now uses the same padding, font size, weight, and line height as the Document type select in the upload card.
+
+**Checks:** frontend lint and typecheck passed; web responded 200; `git diff --check` passed.
+
+### Larger dashboard and case review UI
+
+- Increased the workspace scale: wider page canvas (max 1900px), larger sidebar/topbar/nav, taller metric cards with bigger values, roomier dashboard document rows, larger case/upload cards, larger review workspace, step strip, evidence panels, line-item editors, and side panels.
+- Scaled up typography throughout: headings, body copy, form labels/inputs, buttons, badges, findings, audit/metadata lists, and report text. Adjusted invoice/PO line grids and added responsive overrides for tablet/mobile.
+
+**Checks:** frontend lint and typecheck passed; web responded 200; `git diff --check` passed.
+
+### Compact Upload a document panel
+
+- Removed the vertical stretch on the Upload a document panel/card so it sizes to its form content, eliminating the large blank area at the bottom while keeping the column width aligned with the Cases panel.
+
+**Checks:** frontend lint and typecheck passed; web responded 200; `git diff --check` passed.
