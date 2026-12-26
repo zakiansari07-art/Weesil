@@ -545,3 +545,16 @@ tbody tr:hover { background: #fbfcfb; }
   .case-document-open .badge { margin-left: 36px; }
   .extraction-error { align-items: flex-start; flex-direction: column; }
 }
+
+/* Invoice line editor with per-line remove action */
+.line-row.invoice-review-row { grid-template-columns: 28px minmax(140px, 2fr) repeat(3, minmax(92px, .8fr)) auto; }
+.invoice-review-row .text-button { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .line-row.invoice-review-row { grid-template-columns: 24px minmax(100px, 1.6fr) repeat(3, minmax(64px, .8fr)) auto; gap: 6px; }
+}
+@media (max-width: 760px) {
+  .line-row.invoice-review-row { grid-template-columns: 20px minmax(84px, 1.4fr) repeat(3, minmax(52px, .8fr)) auto; gap: 5px; }
+}
+@media (max-width: 520px) {
+  .line-row.invoice-review-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

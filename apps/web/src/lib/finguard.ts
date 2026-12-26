@@ -141,7 +141,7 @@ export async function apiRequest<T>(
       cache: "no-store",
     });
   } catch {
-    throw new ApiError(0, "FinGuard API is unavailable. Check that the local stack is running.");
+    throw new ApiError(0, "Weesil API is unavailable. Check that the local stack is running.");
   }
 
   if (!response.ok) {

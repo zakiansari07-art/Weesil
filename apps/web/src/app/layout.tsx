@@ -1,7 +1,7 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "FinGuard | Invoice workspace",
+  title: "Weesil | Invoice workspace",
   description: "Evidence-led accounts payable compliance and reconciliation for Indian SMEs.",
 };
 

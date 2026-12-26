@@ -183,7 +183,7 @@ function emptyDetail(): DetailState {
 function extractionFailureMessage(code: string | null): string {
   const messages: Record<string, string> = {
     ocr_space_timeout: "OCR.space did not respond in time. Retry in a moment or try again later.",
-    ocr_space_network_error: "FinGuard could not reach OCR.space. Check the connection and retry.",
+    ocr_space_network_error: "Weesil could not reach OCR.space. Check the connection and retry.",
     ocr_space_rate_limited: "OCR.space's free quota or rate limit was reached. Wait and retry, or check your OCR.space quota.",
     ocr_space_file_too_large: "OCR.space's free endpoint accepts files up to 1 MB. Use a smaller synthetic test file or select Textract.",
     ocr_space_page_limit_exceeded: "OCR.space's free endpoint accepts up to 3 PDF pages. Use a shorter synthetic test file or select Textract.",
@@ -458,7 +458,7 @@ export default function Workbench() {
   const extractionPending = !!selectedDocumentId && !!selectedDocument && (
     isDocumentProcessing(selectedDocument) ||
     (selectedDocument.status === "stored" &&
-      (!detail.extraction || ["queued", "running"].includes(detail.extraction.status)))
+      (!detail.extraction || isExtractionActive(detail.extraction.status)))
   );
   useEffect(() => {
     if (!session || !selectedDocumentId || !extractionPending) return;
@@ -748,7 +748,7 @@ export default function Workbench() {
     }
   };
 
-  const saveCorrections = async () => {
+  const saveCorrections = async (silent = false) => {
     if (!session || !selectedDocumentId || !detail.extraction) return;
     const original = detail.extraction.effective_data ?? {};
     const lineItemsValue = selectedDocument?.document_type === "invoice"
@@ -756,7 +756,7 @@ export default function Workbench() {
       : JSON.stringify(procurementLines.map((line) => ({ description: line.description, quantity: line.quantity, unit_price: line.unit_price || null, amount: line.amount || null, received_quantity: line.received_quantity || null, purchase_order_line_id: line.purchase_order_line_id || null })));
     const changed = EXTRACTION_FIELDS.filter(([key]) => key === "line_items" ? lineItemsValue !== (original[key] ?? "[]") : (fieldEdits[key] ?? "") !== (original[key] ?? ""));
     if (!changed.length) {
-      setNotice("All extracted fields already match the saved values.");
+      if (!silent) setNotice("All extracted fields already match the saved values.");
       return;
     }
     for (const [field] of changed) {
@@ -765,7 +765,7 @@ export default function Workbench() {
         body: JSON.stringify({ value: field === "line_items" ? lineItemsValue : fieldEdits[field] || null }),
       });
     }
-    setNotice(`${changed.length} correction${changed.length === 1 ? "" : "s"} saved. Rerun checks before analysis.`);
+    if (!silent) setNotice(`${changed.length} correction${changed.length === 1 ? "" : "s"} saved. Rerun checks before analysis.`);
   };
 
   const deleteDocument = async (document: DocumentRecord) => {
@@ -862,6 +862,9 @@ export default function Workbench() {
     if (!invoiceLines.length || invoiceLines.some((line) => !line.description || Number(line.quantity) <= 0)) {
       throw new Error("Enter a description and positive quantity for every invoice line.");
     }
+    // Persist edited/deleted invoice lines before reconciliation so the refresh
+    // that follows rerunning reconciliation keeps the reviewer's corrections.
+    await saveCorrections(true);
     await apiRequest(session, `/documents/${selectedDocumentId}/reconcile`, {
       method: "POST",
       body: JSON.stringify({
@@ -920,15 +923,21 @@ export default function Workbench() {
     setInvoiceLines((lines) => lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)));
   };
 
+  const removeInvoiceLine = (index: number) => {
+    setInvoiceLines((lines) => lines
+      .filter((_, lineIndex) => lineIndex !== index)
+      .map((line, lineIndex) => ({ ...line, line_number: lineIndex + 1 })));
+  };
+
   if (!sessionReady) {
-    return <div className="splash"><div className="brand-mark">F</div><span>FinGuard</span></div>;
+    return <div className="splash"><div className="brand-mark">W</div><span>Weesil</span></div>;
   }
 
   if (!session) {
     return (
       <main className="login-page">
         <div className="login-visual">
-          <div className="login-brand"><span className="brand-mark">F</span><span>FinGuard</span></div>
+          <div className="login-brand"><span className="brand-mark">W</span><span>Weesil</span></div>
           <div className="login-copy">
             <span className="eyebrow light">ACCOUNTS PAYABLE CONTROL</span>
             <h1>Clear decisions.<br />Confident payments.</h1>
@@ -956,11 +965,11 @@ export default function Workbench() {
                 {globalError && <div className="alert alert-error" role="alert">{globalError}</div>}
                 <form className="form-stack" onSubmit={completeInviteSignin}><label className="field"><span>Invitation email</span><input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="field"><span>Temporary password</span><input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><label className="field"><span>New password</span><input required minLength={12} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label><button className="button button-primary button-full" type="submit">Set password and sign in</button></form>
               </> : <>
-                <h2>{authMode === "signup" ? "Create your account" : "Sign in to FinGuard"}</h2>
+                <h2>{authMode === "signup" ? "Create your account" : "Sign in to Weesil"}</h2>
                 <p className="muted">{authMode === "signup" ? "Verify your email, then create a workspace." : "Use your organization’s Cognito account."}</p>
                 {globalError && <div className="alert alert-error" role="alert">{globalError}</div>}
                 <form className="form-stack" onSubmit={authMode === "signup" ? submitSignup : signInCognito}><label className="field"><span>Email</span><input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="field"><span>Password</span><input required type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} /></label><button className="button button-primary button-full" type="submit">{authMode === "signup" ? "Create account" : "Sign in"}</button></form>
-                <button className="text-button" type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setGlobalError(""); }}>{authMode === "signup" ? "Already registered? Sign in" : "New to FinGuard? Create an account"}</button>
+                <button className="text-button" type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setGlobalError(""); }}>{authMode === "signup" ? "Already registered? Sign in" : "New to Weesil? Create an account"}</button>
               </>}
             </> : <>
               <Badge tone="blue">LOCAL DEVELOPMENT</Badge><h2>Sign in to your workspace</h2><p className="muted">Use an existing local user and tenant UUID provisioned in your database.</p>
@@ -968,7 +977,7 @@ export default function Workbench() {
               <form className="form-stack" onSubmit={signIn}><label className="field"><span>Tenant ID</span><input required autoComplete="off" placeholder="00000000-0000-4000-8000-000000000001" value={tenantId} onChange={(event) => setTenantId(event.target.value)} /></label><label className="field"><span>User ID</span><input required autoComplete="off" placeholder="00000000-0000-4000-8000-000000000002" value={userId} onChange={(event) => setUserId(event.target.value)} /></label><button className="button button-primary button-full" type="submit">Open workspace <Icon name="arrow" size={16} /></button></form>
             </>}
           </div>
-          <span className="login-copyright">FinGuard · Private by design</span>
+          <span className="login-copyright">Weesil · Private by design</span>
         </div>
       </main>
     );
@@ -976,7 +985,7 @@ export default function Workbench() {
 
   const statusTone = (value: string): string => {
     if (["approved", "passed", "matched", "stored", "verified"].includes(value)) return "green";
-    if (["pending", "queued", "review", "incomplete", "reanalysis_required"].includes(value)) return "amber";
+    if (["pending", "queued", "processing", "review", "incomplete", "reanalysis_required"].includes(value)) return "amber";
     if (["failed", "rejected", "discrepancy", "error"].includes(value)) return "red";
     return "neutral";
   };
@@ -984,6 +993,7 @@ export default function Workbench() {
   const runLatestValidation = () =>
     runAction("validation", async () => {
       if (!session || !selectedDocumentId) return;
+      await saveCorrections(true);
       await apiRequest(session, `/documents/${selectedDocumentId}/validate`, { method: "POST" });
       setNotice("Deterministic validation completed.");
     });
@@ -1029,7 +1039,7 @@ export default function Workbench() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="sidebar-brand"><span className="brand-mark">F</span><span>FinGuard</span></div>
+        <div className="sidebar-brand"><span className="brand-mark">W</span><span>Weesil</span></div>
         <div className="workspace-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           <Link href="/dashboard" aria-current={page === "dashboard" ? "page" : undefined} className={`nav-item ${page === "dashboard" ? "active" : ""}`}><Icon name="grid" />Dashboard</Link>
@@ -1154,13 +1164,13 @@ export default function Workbench() {
 
             {selectedDocument.document_type === "invoice" ? <div className="step-strip">
               <Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={["uploaded", "queued"].includes(selectedDocument.status)} number="01" />
-              <Stage label="Extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || detail.extraction?.status === "queued" || detail.extraction?.status === "running"} number="02" />
+              <Stage label="Extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || isExtractionActive(detail.extraction?.status)} number="02" />
               <Stage label="Validate" done={!!detail.validation} active={!!detail.extraction && !detail.validation} number="03" />
               <Stage label="Reconcile" done={!!detail.reconciliation} active={!!detail.validation && !detail.reconciliation} number="04" />
               <Stage label="Human review" done={reviewState === "approved" || reviewState === "rejected"} active={reviewState === "pending"} number="05" />
-            </div> : <div className="step-strip"><Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={selectedDocument.status === "queued"} number="01" /><Stage label="OCR extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || detail.extraction?.status === "queued" || detail.extraction?.status === "running"} number="02" /><Stage label="Verify and save evidence" done={false} active={detail.extraction?.status === "succeeded"} number="03" /></div>}
+            </div> : <div className="step-strip"><Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={selectedDocument.status === "queued"} number="01" /><Stage label="OCR extract" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || isExtractionActive(detail.extraction?.status)} number="02" /><Stage label="Verify and save evidence" done={false} active={detail.extraction?.status === "succeeded"} number="03" /></div>}
 
-            {detailLoading ? <div className="empty-state detail-loading"><span className="loading-ring" />Loading document evidence…</div> : selectedDocument.failure_code ? <div className="alert alert-error">Processing failed: {selectedDocument.failure_code}. Check the worker and retry after resolving the issue.</div> : detail.extraction?.status === "failed" ? <div className="alert alert-error extraction-error"><div><strong>OCR extraction failed</strong><p>{extractionFailureMessage(detail.extraction.failure_code)}</p></div><button className="button button-secondary button-sm" type="button" disabled={!!busy} onClick={() => void runAction("extraction-retry", async () => { if (!session || !selectedDocumentId) return; await apiRequest(session, `/documents/${selectedDocumentId}/extractions/retry`, { method: "POST" }); setNotice("Extraction retry queued. This panel will refresh as it completes."); })}>{busy === "extraction-retry" ? "Retrying…" : "Retry extraction"}</button></div> : detail.extraction?.status === "queued" || detail.extraction?.status === "running" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Extraction is running</strong><p>The worker is processing the uploaded document. This panel refreshes automatically.</p><Badge tone={statusTone(detail.extraction.status)}>{labelStatus(detail.extraction.status)}</Badge></div></div> : selectedDocument.status !== "stored" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Secure processing in progress</strong><p>The worker is checking the uploaded file, extracting fields and redacting OCR text. This panel refreshes automatically.</p><Badge tone={statusTone(selectedDocument.status)}>{labelStatus(selectedDocument.status)}</Badge></div></div> : !detail.extraction ? <div className="alert alert-warning">The document is stored, but no extraction run is available yet. Refresh in a moment or check worker logs.</div> : <div className="review-grid">
+            {detailLoading ? <div className="empty-state detail-loading"><span className="loading-ring" />Loading document evidence…</div> : selectedDocument.failure_code ? <div className="alert alert-error">Processing failed: {selectedDocument.failure_code}. Check the worker and retry after resolving the issue.</div> : detail.extraction?.status === "failed" ? <div className="alert alert-error extraction-error"><div><strong>OCR extraction failed</strong><p>{extractionFailureMessage(detail.extraction.failure_code)}</p></div><button className="button button-secondary button-sm" type="button" disabled={!!busy} onClick={() => void runAction("extraction-retry", async () => { if (!session || !selectedDocumentId) return; await apiRequest(session, `/documents/${selectedDocumentId}/extractions/retry`, { method: "POST" }); setNotice("Extraction retry queued. This panel will refresh as it completes."); })}>{busy === "extraction-retry" ? "Retrying…" : "Retry extraction"}</button></div> : isExtractionActive(detail.extraction?.status) ? <div className="processing-card"><span className="loading-ring" /><div><strong>Extraction is running</strong><p>The worker is processing the uploaded document. This panel refreshes automatically.</p><Badge tone={statusTone(detail.extraction?.status ?? "")}>{labelStatus(detail.extraction?.status ?? "")}</Badge></div></div> : selectedDocument.status !== "stored" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Secure processing in progress</strong><p>The worker is checking the uploaded file, extracting fields and redacting OCR text. This panel refreshes automatically.</p><Badge tone={statusTone(selectedDocument.status)}>{labelStatus(selectedDocument.status)}</Badge></div></div> : !detail.extraction ? <div className="alert alert-warning">The document is stored, but no extraction run is available yet. Refresh in a moment or check worker logs.</div> : <div className="review-grid">
               <div className="review-main">
                 <section className="panel evidence-panel">
                   <div className="section-heading"><div><span className="section-kicker">01 · SOURCE REVIEW</span><h3>Extracted {selectedDocument.document_type === "purchase_order" ? "PO" : selectedDocument.document_type === "goods_receipt" ? "GRN" : "invoice"} fields</h3><p>Verify values against the original. Saving procurement evidence records your corrections first.</p></div><Badge tone={statusTone(detail.extraction.status)}>{labelStatus(detail.extraction.status)}</Badge></div>
@@ -1186,8 +1196,8 @@ export default function Workbench() {
                   </div>
 
                   <div className="line-editor-heading"><div><strong>Invoice line items</strong><small>Enter the invoice lines used for deterministic PO matching.</small></div>{selectedPODocument && <button className="text-button" type="button" onClick={seedInvoiceLinesFromPo}>Copy selected PO lines</button>}</div>
-                  <div className="line-editor">{invoiceLines.map((line, index) => <div className="line-row" key={`${line.line_number}-${index}`}><span className="line-number">{String(index + 1).padStart(2, "0")}</span><input aria-label="Line description" placeholder="Description" value={line.description} onChange={(event) => updateInvoiceLine(index, "description", event.target.value)} /><input aria-label="Quantity" inputMode="decimal" placeholder="Qty" value={line.quantity} onChange={(event) => updateInvoiceLine(index, "quantity", event.target.value)} /><input aria-label="Unit price" inputMode="decimal" placeholder="Unit price" value={line.unit_price} onChange={(event) => updateInvoiceLine(index, "unit_price", event.target.value)} /><input aria-label="Line amount" inputMode="decimal" placeholder="Amount" value={line.amount} onChange={(event) => updateInvoiceLine(index, "amount", event.target.value)} /></div>)}<button className="text-button add-line" type="button" onClick={addInvoiceLine}><Icon name="plus" size={15} />Add invoice line</button></div>
-                  <div className="section-actions"><span className="inline-note">A missing GRN is incomplete evidence, not proof of non-delivery.</span><button className="button button-secondary" type="button" disabled={!!busy || !detail.validation} onClick={() => void runReconciliation()}>{busy === "reconciliation" ? "Reconciling…" : detail.reconciliation ? "Rerun reconciliation" : "Run reconciliation"}</button></div>
+                  <div className="line-editor">{invoiceLines.map((line, index) => <div className="line-row invoice-review-row" key={`${line.line_number}-${index}`}><span className="line-number">{String(index + 1).padStart(2, "0")}</span><input aria-label={`Invoice line ${index + 1} description`} placeholder="Description" value={line.description} onChange={(event) => updateInvoiceLine(index, "description", event.target.value)} /><input aria-label={`Invoice line ${index + 1} quantity`} inputMode="decimal" placeholder="Qty" value={line.quantity} onChange={(event) => updateInvoiceLine(index, "quantity", event.target.value)} /><input aria-label={`Invoice line ${index + 1} unit price`} inputMode="decimal" placeholder="Unit price" value={line.unit_price} onChange={(event) => updateInvoiceLine(index, "unit_price", event.target.value)} /><input aria-label={`Invoice line ${index + 1} amount`} inputMode="decimal" placeholder="Amount" value={line.amount} onChange={(event) => updateInvoiceLine(index, "amount", event.target.value)} /><button className="text-button" type="button" aria-label={`Remove invoice line ${index + 1}`} onClick={() => removeInvoiceLine(index)}>Remove</button></div>)}{!invoiceLines.length && <p className="inline-note">No invoice lines. Add at least one line to run reconciliation.</p>}<button className="text-button add-line" type="button" onClick={addInvoiceLine}><Icon name="plus" size={15} />Add invoice line</button></div>
+                  <div className="section-actions"><span className="inline-note">A missing GRN is incomplete evidence, not proof of non-delivery.</span><button className="button button-secondary" type="button" disabled={!!busy || !detail.validation || !invoiceLines.length} onClick={() => void runReconciliation()}>{busy === "reconciliation" ? "Reconciling…" : detail.reconciliation ? "Rerun reconciliation" : "Run reconciliation"}</button></div>
                   {detail.reconciliation && <div className="reconciliation-result"><div className="result-header"><strong>Latest reconciliation</strong><Badge tone={statusTone(detail.reconciliation.status)}>{labelStatus(detail.reconciliation.status)}</Badge></div><FindingList findings={detail.reconciliation.findings} empty="No reconciliation findings were returned." /><EvidenceSnapshot snapshot={detail.reconciliation.evidence_snapshot} /></div>}
                 </section>
 
@@ -1204,7 +1214,7 @@ export default function Workbench() {
 
                 <section className="panel evidence-panel" id="activity">
                   <div className="section-heading"><div><span className="section-kicker">04 · HUMAN DECISION</span><h3>Approval gate</h3><p>Only a separate approver can make a final decision for this analysis.</p></div><Badge tone={statusTone(reviewState)}>{labelStatus(reviewState)}</Badge></div>
-                  {reviewState === "approved" || reviewState === "rejected" ? <div className={`decision-result ${reviewState}`}><span className="decision-icon"><Icon name={reviewState === "approved" ? "check" : "file"} /></span><div><strong>Invoice {reviewState}</strong><p>{String(detail.review?.decision?.details.reason ?? "Decision recorded.")}</p><small>Recorded by {detail.review?.decision ? shortId(detail.review.decision.actor_id) : "—"} · {dateLabel(detail.review?.decision?.created_at)}</small></div></div> : reviewState === "reanalysis_required" ? <div className="alert alert-warning">Evidence changed after the last report. Rerun validation, reconciliation and analysis; the earlier decision remains in history but no longer applies to current evidence.</div> : reviewState === "pending" ? <div className="decision-form"><div className="approval-context"><Icon name="shield" size={17} /><span>Backend permissions are checked when you submit. The analysis requester and case creator cannot approve their own work.</span></div><label className="field"><span>Decision reason</span><textarea rows={2} minLength={3} maxLength={2000} required placeholder="Explain the evidence behind your decision." value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} /></label><div className="decision-buttons"><button className="button button-danger-outline" type="button" disabled={!!busy || decisionReason.trim().length < 3} onClick={() => void runAction("decision", () => submitDecision("reject"))}>Reject invoice</button><button className="button button-success" type="button" disabled={!!busy || decisionReason.trim().length < 3} onClick={() => void runAction("decision", () => submitDecision("approve"))}><Icon name="check" size={16} />Approve invoice</button></div><p className="no-payment-note"><Icon name="shield" size={14} />Approval records a decision only. FinGuard does not execute payments.</p></div> : <div className="empty-inline"><span className="empty-icon small"><Icon name="clock" size={18} /></span><div><strong>{reviewState === "analysis_failed" ? "Analysis needs attention" : "Ready for analysis"}</strong><p>{reviewState === "analysis_failed" ? "The latest run failed. Correct inputs or retry analysis before requesting approval." : "Complete validation, reconciliation and report generation to send this invoice for review."}</p></div></div>}
+                  {reviewState === "approved" || reviewState === "rejected" ? <div className={`decision-result ${reviewState}`}><span className="decision-icon"><Icon name={reviewState === "approved" ? "check" : "file"} /></span><div><strong>Invoice {reviewState}</strong><p>{String(detail.review?.decision?.details.reason ?? "Decision recorded.")}</p><small>Recorded by {detail.review?.decision ? shortId(detail.review.decision.actor_id) : "—"} · {dateLabel(detail.review?.decision?.created_at)}</small></div></div> : reviewState === "reanalysis_required" ? <div className="alert alert-warning">Evidence changed after the last report. Rerun validation, reconciliation and analysis; the earlier decision remains in history but no longer applies to current evidence.</div> : reviewState === "pending" ? <div className="decision-form"><div className="approval-context"><Icon name="shield" size={17} /><span>Backend permissions are checked when you submit. The analysis requester and case creator cannot approve their own work.</span></div><label className="field"><span>Decision reason</span><textarea rows={2} minLength={3} maxLength={2000} required placeholder="Explain the evidence behind your decision." value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} /></label><div className="decision-buttons"><button className="button button-danger-outline" type="button" disabled={!!busy || decisionReason.trim().length < 3} onClick={() => void runAction("decision", () => submitDecision("reject"))}>Reject invoice</button><button className="button button-success" type="button" disabled={!!busy || decisionReason.trim().length < 3} onClick={() => void runAction("decision", () => submitDecision("approve"))}><Icon name="check" size={16} />Approve invoice</button></div><p className="no-payment-note"><Icon name="shield" size={14} />Approval records a decision only. Weesil does not execute payments.</p></div> : <div className="empty-inline"><span className="empty-icon small"><Icon name="clock" size={18} /></span><div><strong>{reviewState === "analysis_failed" ? "Analysis needs attention" : "Ready for analysis"}</strong><p>{reviewState === "analysis_failed" ? "The latest run failed. Correct inputs or retry analysis before requesting approval." : "Complete validation, reconciliation and report generation to send this invoice for review."}</p></div></div>}
                 </section>
                 </>}
               </div>
@@ -1221,7 +1231,7 @@ export default function Workbench() {
             {activity.length ? <div className="activity-list">{activity.map((event) => <article className="activity-row" key={event.id}><span className={`activity-icon ${event.source}`}><Icon name={event.source === "membership" ? "settings" : "file"} size={16} /></span><div className="activity-copy"><strong>{event.event_type.replaceAll("_", " ")}</strong><small>{event.source === "membership" ? "Workspace access" : "Document activity"}{event.document_id ? ` · ${shortId(event.document_id)}` : ""}</small><span>{Object.entries(event.details).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`).join(" · ")}</span></div><time dateTime={event.created_at}>{dateLabel(event.created_at)}</time></article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={22} /></span><strong>No activity yet</strong><span>Document changes and workspace access updates will appear here.</span></div>}
           </section>}
 
-          <footer className="page-footer"><span>FinGuard · AP control for India</span><span>Private documents · Human decision required · No payment execution</span></footer>
+          <footer className="page-footer"><span>Weesil · AP control for India</span><span>Private documents · Human decision required · No payment execution</span></footer>
         </div>
       </section>
     </main>
@@ -1251,6 +1261,7 @@ function labelStatus(status: string): string {
     pending_upload: "Awaiting upload",
     uploaded: "Uploaded",
     queued: "Processing",
+    processing: "Extracting",
     stored: "Stored",
     verified: "Verified",
     open: "Open",
@@ -1274,6 +1285,10 @@ function labelStatus(status: string): string {
 
 function isDocumentProcessing(document: DocumentRecord): boolean {
   return ["pending_upload", "uploaded", "queued"].includes(document.status);
+}
+
+function isExtractionActive(status?: string): boolean {
+  return !!status && ["queued", "processing", "running"].includes(status);
 }
 
 function documentDisplayStatus(document: DocumentRecord, reviewState?: string): string {

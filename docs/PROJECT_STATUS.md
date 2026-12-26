@@ -1,0 +1,22 @@
+
+- Follow-up: extraction rows use status `processing` (not only `queued`/`running`). The first polling fix stopped as soon as the document became `stored` while extraction was still `processing`, so the form stayed empty until refresh. Polling and the processing-card/stage checks now treat `processing` as active too.
+
+**Checks after follow-up:** frontend lint and typecheck passed; `web` responds 200.
+
+### Invoice line removal
+
+- Added a per-line Remove button to the invoice line editor so OCR-misread invoice lines can be deleted. Line numbers renumber after removal; removed/edited lines persist via Save corrections. Reconciliation is disabled when no invoice lines remain, with an inline hint. Responsive grid updated in `apps/web/src/app/globals.css`.
+
+**Checks:** frontend lint and typecheck passed; `git diff --check` passed.
+
+### Frontend rebrand to Weesil
+
+- Replaced user-visible "FinGuard" branding in the web app with "Weesil": browser title, splash/login/sidebar brand names, sign-in copy, footer, decision note, and API-unavailable error message; brand mark letter changed from F to W. Internal module/package names and the session-storage key were left unchanged.
+
+**Checks:** frontend lint and typecheck passed.
+
+### Preserve invoice corrections when rerunning checks
+
+- Rerunning reconciliation (or validation) now silently saves pending extraction/line corrections first, then refreshes the detail panel from the updated extraction, so edited or removed invoice lines are no longer reset by the follow-up reload.
+
+**Checks:** frontend lint and typecheck passed; `git diff --check` passed.
