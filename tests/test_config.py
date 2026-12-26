@@ -36,3 +36,25 @@ def test_database_host_requires_secret_injected_credentials(
 
     with pytest.raises(ValueError, match="DATABASE_USER and DATABASE_PASSWORD"):
         Settings.from_environment()
+
+
+def test_extraction_settings_read_from_environment_with_compatibility_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MOCK_EXTRACTION_FIXTURE", raising=False)
+    monkeypatch.setenv("MOCK_TEXTRACT_FIXTURE", "grn")
+    monkeypatch.setenv("EXTRACTION_TIMEOUT_SECONDS", "45")
+    settings = Settings.from_environment()
+    assert settings.mock_extraction_fixture == "grn"
+    assert settings.extraction_timeout_seconds == 45
+
+    monkeypatch.setenv("MOCK_EXTRACTION_FIXTURE", "invoice")
+    monkeypatch.setenv("EXTRACTION_TIMEOUT_SECONDS", "12.5")
+    settings = Settings.from_environment()
+    assert settings.mock_extraction_fixture == "invoice"
+    assert settings.extraction_timeout_seconds == 12.5
+
+
+def test_extraction_timeout_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="timeout settings must be positive"):
+        Settings(extraction_timeout_seconds=0)

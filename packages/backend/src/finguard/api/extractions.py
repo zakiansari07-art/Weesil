@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from finguard import queue
 from finguard.auth import require_tenant_roles
-from finguard.config import get_settings
 from finguard.database import get_session
+from finguard.extraction.provider import extraction_provider_name
 from finguard.models import AuditEvent, Document, ExtractionCorrection, ExtractionRun
 from finguard.models.identity import Membership
 from finguard.schemas.extractions import (
@@ -125,11 +125,7 @@ def retry_extraction(
         tenant_id=tenant_id,
         document_id=document_id,
         run_number=latest.run_number + 1,
-        provider=(
-            "mock_textract"
-            if get_settings().ocr_provider == "mock"
-            else get_settings().ocr_provider
-        ),
+        provider=extraction_provider_name(),
         status="queued",
     )
     db.add(run)

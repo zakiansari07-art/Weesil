@@ -27,7 +27,7 @@ The platform helps finance teams identify discrepancies, understand supporting e
 - Upload invoices, purchase orders and goods-receipt notes.
 - Extract structured fields and multi-row line items.
 - Review and correct extracted information before processing.
-- Support OCR-based document processing.
+- Multimodal LLM extraction for PDF and image uploads with strict structured output schemas (mock fixtures locally; legacy OCR.space/Textract adapters remain configurable).
 
 ### 2. Three-Way Matching and Financial Verification
 
@@ -91,7 +91,7 @@ Weesil follows a modular monolith architecture with a separate background docume
 | ORM and Migrations | SQLAlchemy 2, Alembic |
 | AI Orchestration | LangGraph, LangChain |
 | LLM and Embeddings | OpenAI, configurable provider interfaces |
-| Document Processing | OCR.space, optional Amazon Textract |
+| Document Processing | Multimodal OpenAI extraction (strict Pydantic schemas); legacy OCR.space/Amazon Textract adapters |
 | Privacy | Microsoft Presidio |
 | Authentication | Amazon Cognito, JWT, tenant-based RBAC |
 | Storage | Amazon S3, LocalStack |
@@ -122,7 +122,7 @@ Only authorized users can record approval decisions. The platform does not execu
 
 **Provider-independent integrations**
 
-OCR, LLM and embedding providers are configurable, allowing local mock implementations and external services to use the same application interfaces.
+Document extraction, LLM and embedding providers are configurable, allowing local mock implementations and external services to use the same application interfaces.
 
 **Tenant isolation**
 
@@ -151,7 +151,7 @@ cd Weesil
 cp .env.example .env
 ```
 
-The default configuration uses local mock providers for OCR, embeddings and report generation.
+The default configuration uses local mock providers for document extraction, embeddings and report generation.
 
 Configure external provider credentials in `.env` when required.
 
@@ -210,23 +210,23 @@ curl -H "Authorization: Bearer local:00000000-0000-4000-8000-000000000002" \
   http://localhost:8000/api/v1/tenants/00000000-0000-4000-8000-000000000001/vendors
 ```
 
-#### Using external OCR / LLM / embedding providers without AWS
+#### Using external extraction / LLM / embedding providers without AWS
 
 The default `.env.example` uses mock providers and needs no external services. To exercise real providers locally, set these in `.env` and restart with `docker compose up -d`:
 
 ```bash
-OCR_PROVIDER=ocr_space
-OCR_SPACE_API_KEY=<ocr.space api key>
 LLM_PROVIDER=openai
 LLM_MODEL=gpt-4o-mini
+OPENAI_API_KEY=<openai api key>
 EMBEDDING_PROVIDER=openai
 EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
-OPENAI_API_KEY=<openai api key>
 ```
 
-- **OCR** supports `mock`, `ocr_space` and `textract` only (no OpenAI OCR). `ocr_space` calls an external API and is limited to 1 MB files, 3 PDF pages and its free quota; use synthetic documents only.
-- **OpenAI** powers the report LLM and policy embeddings; `EMBEDDING_DIMENSIONS` must stay `1536`. Policies embedded with a different `EMBEDDING_PROVIDER` are not retrieved until re-uploaded or the database is reset.
+- **Document extraction** uses `LLM_PROVIDER`: `mock` uses deterministic fixtures, while `openai` sends the uploaded PDF/image directly to the multimodal model with a strict Pydantic schema. Set `LLM_PROVIDER=openai`, `OPENAI_API_KEY` and a vision/PDF-capable `LLM_MODEL` (default `gpt-4o-mini`). The worker container receives these settings from `.env`. For mock extraction, `MOCK_EXTRACTION_FIXTURE` selects the invoice fixture (for example `invoice`, `incomplete`, or `failure`); PO and GRN uploads select their type fixtures automatically.
+- The older `OCR_PROVIDER` adapters (`ocr_space` and `textract`) remain configurable for compatibility, but the extraction workflow now uses the multimodal provider instead of OCR-only parsing. `ocr_space` calls an external API and is limited to 1 MB files, 3 PDF pages and its free quota; use synthetic documents only.
+- **OpenAI** also powers report generation and policy embeddings; `EMBEDDING_DIMENSIONS` must stay `1536`. Policies embedded with a different `EMBEDDING_PROVIDER` are not retrieved until re-uploaded or the database is reset.
+- Sending a document to a multimodal model transmits the document content needed for extraction; uploaded originals remain unchanged in private storage and stored downstream excerpts are still passed through Presidio redaction.
 - Keep API keys in `.env` only (it is gitignored); never commit them to `.env.example`.
 
 ### 6. Stop the application
@@ -259,9 +259,9 @@ Frontend checks:
 docker compose run --rm --no-deps web sh -c 'npm run lint && npm run typecheck && npm run build'
 ```
 
-Tests cover tenant authorization, document processing, OCR normalization, financial validation, reconciliation, policy retrieval, evidence verification and human approval.
+Tests cover tenant authorization, document processing, multimodal extraction schemas and mapping, financial validation, reconciliation, policy retrieval, evidence verification and human approval.
 
-External OCR, LLM and AWS calls are mocked in automated tests.
+External extraction, LLM, OCR and AWS calls are mocked in automated tests.
 
 ---
 
@@ -299,7 +299,7 @@ From the repository root:
 
 The script checks the AWS account and region, displays Terraform plans and requires confirmation before provisioning. It builds and pushes the application images, configures provider secrets in AWS Secrets Manager when needed, enables the services and runs database migrations.
 
-Review each plan and expected AWS costs before confirming. The default OCR.space provider is intended for synthetic demo documents; AWS Textract can be selected in the Terraform configuration.
+Review each plan and expected AWS costs before confirming. Document extraction and reports use `llm_provider`/`llm_model` (`openai` requires an OpenAI API key in Secrets Manager; `mock` uses deterministic fixtures). The legacy OCR.space/Textract settings remain available for compatibility but are no longer used by the worker extraction path; OCR.space was intended for synthetic demo documents only.
 
 ### Destroy the demo environment
 
@@ -321,7 +321,7 @@ See the [Terraform AWS deployment guide](infra/terraform/README.md) for configur
 - One invoice matched against one purchase order with associated GRN evidence.
 - Tenant-scoped policy retrieval.
 - One human approval stage.
-- Configurable OCR, LLM and embedding providers.
+- Configurable document extraction, LLM and embedding providers.
 
 ERP integrations and automated payment execution are outside the current scope.
 
