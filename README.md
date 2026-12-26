@@ -178,7 +178,56 @@ docker compose exec api alembic upgrade head
 | Health Check | [http://localhost:8000/health](http://localhost:8000/health) |
 | Readiness Check | [http://localhost:8000/ready](http://localhost:8000/ready) |
 
-For local authentication, seed a demo tenant and user using the SQL commands documented in the repository setup instructions.
+For local authentication, seed a demo tenant and admin after running migrations:
+
+```bash
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+INSERT INTO tenants (id, name, slug)
+VALUES ('00000000-0000-4000-8000-000000000001', 'Demo tenant', 'demo-tenant')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO users (id, email, display_name)
+VALUES ('00000000-0000-4000-8000-000000000002', 'demo@example.test', 'Demo admin')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO memberships (tenant_id, user_id, role)
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'admin')
+ON CONFLICT (tenant_id, user_id) DO NOTHING;
+SQL
+```
+
+When `NEXT_PUBLIC_COGNITO_CLIENT_ID` is empty, the web app shows a local sign-in form that accepts these UUIDs and sends `Authorization: Bearer local:<user-id>` to the API (accepted only when `APP_ENV=local`):
+
+| Field | Value |
+|---|---|
+| Tenant ID | `00000000-0000-4000-8000-000000000001` |
+| User ID | `00000000-0000-4000-8000-000000000002` |
+
+Verify the session with:
+
+```bash
+curl -H "Authorization: Bearer local:00000000-0000-4000-8000-000000000002" \
+  http://localhost:8000/api/v1/tenants/00000000-0000-4000-8000-000000000001/vendors
+```
+
+#### Using external OCR / LLM / embedding providers without AWS
+
+The default `.env.example` uses mock providers and needs no external services. To exercise real providers locally, set these in `.env` and restart with `docker compose up -d`:
+
+```bash
+OCR_PROVIDER=ocr_space
+OCR_SPACE_API_KEY=<ocr.space api key>
+LLM_PROVIDER=openai
+LLM_MODEL=gpt-4o-mini
+EMBEDDING_PROVIDER=openai
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIMENSIONS=1536
+OPENAI_API_KEY=<openai api key>
+```
+
+- **OCR** supports `mock`, `ocr_space` and `textract` only (no OpenAI OCR). `ocr_space` calls an external API and is limited to 1 MB files, 3 PDF pages and its free quota; use synthetic documents only.
+- **OpenAI** powers the report LLM and policy embeddings; `EMBEDDING_DIMENSIONS` must stay `1536`. Policies embedded with a different `EMBEDDING_PROVIDER` are not retrieved until re-uploaded or the database is reset.
+- Keep API keys in `.env` only (it is gitignored); never commit them to `.env.example`.
 
 ### 6. Stop the application
 

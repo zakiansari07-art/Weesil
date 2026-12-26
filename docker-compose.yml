@@ -20,6 +20,9 @@ services:
     environment:
       SERVICES: s3,sqs
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
+      S3_BUCKET: ${S3_BUCKET:-finguard-documents}
+      DOCUMENT_QUEUE_URL: ${DOCUMENT_QUEUE_URL:-http://localstack:4566/000000000000/finguard-document-jobs}
+      DOCUMENT_DLQ_URL: ${DOCUMENT_DLQ_URL:-http://localstack:4566/000000000000/finguard-document-jobs-dlq}
     volumes:
       - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
     ports:
