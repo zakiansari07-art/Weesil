@@ -332,3 +332,11 @@ ERP integrations and automated payment execution are outside the current scope.
 **Zaki Ansari**
 
 - [GitHub](https://github.com/zakiansari07-art)
+
+## License
+
+This project is licensed under the Apache License 2.0.
+
+Copyright 2026 Zaki Ansari.
+
+See the [LICENSE](LICENSE) file for the full license text.
