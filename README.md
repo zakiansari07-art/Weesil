@@ -169,10 +169,7 @@ ___
 - **Tenant isolation:** Authentication and role-based access controls protect tenant-specific financial records and documents.
 - **Human-controlled approvals:** AI assists with analysis and explanations; authorised reviewers retain final decision-making authority.
 
-> The architecture separates financial verification from AI-assisted explanations. AI can help reviewers understand findings, but it cannot override financial validation or independently approve payments.
-```
-
----
+ ---
 
 ## Product principles
 
