@@ -16,6 +16,7 @@ from finguard.models import (
     ExtractionRun,
     InvoiceCase,
     MembershipAuditEvent,
+    ProcurementAuditEvent,
     ReconciliationRun,
     ValidationRun,
 )
@@ -299,27 +300,48 @@ def list_workspace_audit_events(
         .order_by(MembershipAuditEvent.created_at.desc(), MembershipAuditEvent.id.desc())
         .limit(limit)
     ).all()
-    events = [
-        WorkspaceAuditEventRead(
-            id=f"document:{event.id}",
-            source="document",
-            event_type=event.event_type,
-            actor_id=event.actor_id,
-            created_at=event.created_at,
-            details=event.details,
-            document_id=event.document_id,
-        )
-        for event in document_events
-    ] + [
-        WorkspaceAuditEventRead(
-            id=f"membership:{event.id}",
-            source="membership",
-            event_type=event.event_type,
-            actor_id=event.actor_id,
-            created_at=event.created_at,
-            details=event.details,
-            target_user_id=event.target_user_id,
-        )
-        for event in membership_events
-    ]
+    procurement_events = db.scalars(
+        select(ProcurementAuditEvent)
+        .where(ProcurementAuditEvent.tenant_id == tenant_id)
+        .order_by(ProcurementAuditEvent.created_at.desc(), ProcurementAuditEvent.id.desc())
+        .limit(limit)
+    ).all()
+    events = (
+        [
+            WorkspaceAuditEventRead(
+                id=f"document:{event.id}",
+                source="document",
+                event_type=event.event_type,
+                actor_id=event.actor_id,
+                created_at=event.created_at,
+                details=event.details,
+                document_id=event.document_id,
+            )
+            for event in document_events
+        ]
+        + [
+            WorkspaceAuditEventRead(
+                id=f"membership:{event.id}",
+                source="membership",
+                event_type=event.event_type,
+                actor_id=event.actor_id,
+                created_at=event.created_at,
+                details=event.details,
+                target_user_id=event.target_user_id,
+            )
+            for event in membership_events
+        ]
+        + [
+            WorkspaceAuditEventRead(
+                id=f"procurement:{event.id}",
+                source="procurement",
+                event_type=event.event_type,
+                actor_id=event.actor_id,
+                created_at=event.created_at,
+                details=event.details,
+                purchase_order_id=event.purchase_order_id,
+            )
+            for event in procurement_events
+        ]
+    )
     return sorted(events, key=lambda event: (event.created_at, event.id), reverse=True)[:limit]

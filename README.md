@@ -103,9 +103,11 @@ flowchart TB
     subgraph PROCESSING["Document Processing"]
         QUEUE["Amazon SQS"]
         WORKER["Background Worker"]
-        EXTRACT["Document Extraction"]
+        TEXT["Text Extraction (PDF text layer / OCR)"]
         PRIVACY["PII Detection & Redaction"]
-        QUEUE --> WORKER --> EXTRACT --> PRIVACY
+        GUARD["Prompt Guard 2 Screening"]
+        EXTRACT["Structured LLM Extraction"]
+        QUEUE --> WORKER --> TEXT --> PRIVACY --> GUARD --> EXTRACT
     end
 
     subgraph INTELLIGENCE["AI & Retrieval"]
@@ -243,7 +245,7 @@ The application separates financial validation, document processing, policy retr
 | ORM and migrations | SQLAlchemy 2, Alembic |
 | AI orchestration | LangGraph, LangChain |
 | LLM and embeddings | OpenAI, configurable provider interfaces |
-| Document processing | Multimodal LLM extraction, configurable legacy OCR adapters |
+| Document processing | PDF text layer / OCR text extraction, Presidio redaction, Prompt Guard 2 screening, structured LLM extraction |
 | Privacy | Microsoft Presidio |
 | Authentication | Amazon Cognito, JWT, tenant-based RBAC |
 | Storage | Amazon S3, LocalStack |
@@ -266,9 +268,9 @@ Policy retrieval is restricted to approved and effective versions belonging to t
 
 LangGraph orchestrates analysis workflows, while LangChain integrates LLM and retrieval capabilities. Structured findings and relevant policy excerpts are used to generate explanations.
 
-**Data protection**
+**Data protection and prompt-injection screening**
 
-Microsoft Presidio is used to detect and redact relevant sensitive information before downstream LLM processing.
+The worker extracts document text first, keeps original files unchanged in private storage, and runs Microsoft Presidio before any LLM call. Business-critical fields such as GSTIN, document numbers, dates and amounts are protected during redaction. Redacted text is screened by Llama Prompt Guard 2 through a configurable provider; screening fails closed when the provider is unavailable, so blocked or unscreened content never reaches the LLM.
 
 **Tenant isolation**
 
@@ -363,7 +365,7 @@ The local authentication token is accepted only when `APP_ENV=local`.
 
 The default local setup uses mock providers and does not require external services.
 
-To use OpenAI for extraction, LLM processing, and embeddings, configure the following in `.env`:
+To use OpenAI for structured extraction, LLM processing, and embeddings, configure the following in `.env`:
 
 ```env
 LLM_PROVIDER=openai
@@ -375,6 +377,26 @@ EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
 ```
 
+For text extraction, choose the embedded PDF text layer (used automatically when present) with OCR fallback:
+
+```env
+OCR_PROVIDER=ocr_space
+OCR_SPACE_API_KEY=<your-ocr-space-api-key>
+# or OCR_PROVIDER=textract for AWS Textract
+```
+
+For prompt-injection screening, configure Groq's Llama Prompt Guard 2 model (recommended outside local mock mode):
+
+```env
+PROMPT_GUARD_PROVIDER=groq
+PROMPT_GUARD_MODEL=meta-llama/llama-prompt-guard-2-86m
+PROMPT_GUARD_THRESHOLD=0.5
+PROMPT_GUARD_TIMEOUT_SECONDS=10
+GROQ_API_KEY=<your-groq-api-key>
+```
+
+Screening is fail-closed: missing keys, timeouts, HTTP errors and invalid scores block extraction with a typed failure code instead of sending unscreened text to the LLM.
+
 Restart the services:
 
 ```bash
@@ -383,9 +405,9 @@ docker compose up -d
 
 Additional notes:
 
-- Mock extraction uses deterministic fixtures selected through `MOCK_EXTRACTION_FIXTURE`.
-- OpenAI extraction sends uploaded PDFs or images to a multimodal model using structured output schemas.
-- The legacy OCR.space and Amazon Textract adapters remain configurable for compatibility.
+- Mock extraction and mock screening use deterministic fixtures; the local default is `PROMPT_GUARD_PROVIDER=mock`.
+- PDFs with an embedded text layer are read with pypdf; scanned PDFs and images use the configured OCR provider (`ocr_space` locally, `textract` on AWS).
+- OpenAI extraction receives only text extracted from the private document after Presidio redaction and Prompt Guard screening, using structured output schemas. Original PDFs or images are not sent to the LLM.
 - Policy embeddings must use compatible dimensions and provider settings for retrieval to work correctly.
 - Sending documents to an external provider transmits the content required for processing. Review your data-handling requirements before using real financial documents.
 - Keep API keys in `.env` only.
@@ -425,8 +447,8 @@ docker compose run --rm --no-deps web sh -c 'npm run lint && npm run typecheck &
 Test coverage includes:
 
 - Tenant authorisation.
-- Document processing and extraction schemas.
-- Financial validation and reconciliation.
+- PDF text extraction, OCR normalization, Presidio redaction, Prompt Guard screening and extraction schemas.
+- Financial validation and reconciliation, including purchase-order deletion safeguards.
 - Policy retrieval and evidence verification.
 - Human approval workflows.
 

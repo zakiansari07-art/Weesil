@@ -59,6 +59,13 @@ class Settings(BaseModel):
     openai_api_key: str | None = None
     llm_provider: str = "mock"
     llm_model: str = "gpt-4o-mini"
+    prompt_guard_provider: str = "mock"
+    prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
+    prompt_guard_threshold: float = 0.5
+    prompt_guard_timeout_seconds: float = 10.0
+    prompt_guard_max_chars: int = 1500
+    groq_api_key: str | None = None
+    groq_api_base_url: str = "https://api.groq.com/openai/v1"
 
     @field_validator("ocr_provider")
     @classmethod
@@ -88,8 +95,32 @@ class Settings(BaseModel):
             raise ValueError("This migration currently supports 1536-dimensional embeddings")
         return value
 
+    @field_validator("prompt_guard_provider")
+    @classmethod
+    def validate_prompt_guard_provider(cls, value: str) -> str:
+        if value not in {"mock", "groq"}:
+            raise ValueError("PROMPT_GUARD_PROVIDER must be mock or groq")
+        return value
+
+    @field_validator("prompt_guard_threshold")
+    @classmethod
+    def validate_prompt_guard_threshold(cls, value: float) -> float:
+        if not 0 < value <= 1:
+            raise ValueError("PROMPT_GUARD_THRESHOLD must be greater than 0 and at most 1")
+        return value
+
+    @field_validator("prompt_guard_max_chars")
+    @classmethod
+    def validate_prompt_guard_max_chars(cls, value: int) -> int:
+        if value < 100:
+            raise ValueError("PROMPT_GUARD_MAX_CHARS must be at least 100")
+        return value
+
     @field_validator(
-        "extraction_timeout_seconds", "textract_poll_interval_seconds", "textract_timeout_seconds"
+        "extraction_timeout_seconds",
+        "textract_poll_interval_seconds",
+        "textract_timeout_seconds",
+        "prompt_guard_timeout_seconds",
     )
     @classmethod
     def validate_positive_timeouts(cls, value: float) -> float:
@@ -135,6 +166,15 @@ class Settings(BaseModel):
             openai_api_key=os.getenv("OPENAI_API_KEY") or None,
             llm_provider=os.getenv("LLM_PROVIDER", "mock").lower(),
             llm_model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+            prompt_guard_provider=os.getenv("PROMPT_GUARD_PROVIDER", "mock").lower(),
+            prompt_guard_model=os.getenv(
+                "PROMPT_GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m"
+            ),
+            prompt_guard_threshold=float(os.getenv("PROMPT_GUARD_THRESHOLD", "0.5")),
+            prompt_guard_timeout_seconds=float(os.getenv("PROMPT_GUARD_TIMEOUT_SECONDS", "10")),
+            prompt_guard_max_chars=int(os.getenv("PROMPT_GUARD_MAX_CHARS", "1500")),
+            groq_api_key=os.getenv("GROQ_API_KEY") or None,
+            groq_api_base_url=os.getenv("GROQ_API_BASE_URL", "https://api.groq.com/openai/v1"),
         )
 
 

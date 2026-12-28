@@ -58,3 +58,34 @@ def test_extraction_settings_read_from_environment_with_compatibility_fallback(
 def test_extraction_timeout_must_be_positive() -> None:
     with pytest.raises(ValueError, match="timeout settings must be positive"):
         Settings(extraction_timeout_seconds=0)
+
+
+def test_prompt_guard_settings_are_validated() -> None:
+    with pytest.raises(ValueError, match="PROMPT_GUARD_PROVIDER"):
+        Settings(prompt_guard_provider="invalid")
+    with pytest.raises(ValueError, match="PROMPT_GUARD_THRESHOLD"):
+        Settings(prompt_guard_threshold=0)
+    with pytest.raises(ValueError, match="PROMPT_GUARD_MAX_CHARS"):
+        Settings(prompt_guard_max_chars=10)
+    with pytest.raises(ValueError, match="timeout settings must be positive"):
+        Settings(prompt_guard_timeout_seconds=0)
+
+
+def test_prompt_guard_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROMPT_GUARD_PROVIDER", "groq")
+    monkeypatch.setenv("PROMPT_GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m")
+    monkeypatch.setenv("PROMPT_GUARD_THRESHOLD", "0.7")
+    monkeypatch.setenv("PROMPT_GUARD_TIMEOUT_SECONDS", "4.5")
+    monkeypatch.setenv("PROMPT_GUARD_MAX_CHARS", "1200")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setenv("GROQ_API_BASE_URL", "https://groq.example.test/openai/v1")
+
+    settings = Settings.from_environment()
+
+    assert settings.prompt_guard_provider == "groq"
+    assert settings.prompt_guard_model == "meta-llama/llama-prompt-guard-2-86m"
+    assert settings.prompt_guard_threshold == 0.7
+    assert settings.prompt_guard_timeout_seconds == 4.5
+    assert settings.prompt_guard_max_chars == 1200
+    assert settings.groq_api_key == "test-groq-key"
+    assert settings.groq_api_base_url == "https://groq.example.test/openai/v1"

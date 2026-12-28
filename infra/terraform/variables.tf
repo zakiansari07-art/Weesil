@@ -179,7 +179,7 @@ variable "worker_memory" {
 }
 
 variable "ocr_provider" {
-  description = "Legacy OCR adapter setting retained for compatibility; the worker now uses llm_provider for document extraction."
+  description = "Text extraction provider used before Presidio PII redaction, Prompt Guard screening, and LLM form filling."
   type        = string
   default     = "ocr_space"
 
@@ -189,8 +189,43 @@ variable "ocr_provider" {
   }
 }
 
+variable "prompt_guard_provider" {
+  description = "Prompt-injection screening provider. Production should use groq (fail-closed), which requires populating the created Secrets Manager secret."
+  type        = string
+  default     = "groq"
+
+  validation {
+    condition     = contains(["groq", "mock"], var.prompt_guard_provider)
+    error_message = "prompt_guard_provider must be groq or mock."
+  }
+}
+
+variable "prompt_guard_model" {
+  description = "Groq-hosted Llama Prompt Guard 2 model used to screen redacted OCR text."
+  type        = string
+  default     = "meta-llama/llama-prompt-guard-2-86m"
+}
+
+variable "prompt_guard_threshold" {
+  description = "Prompt Guard probability score at or above which extraction is blocked before the LLM call."
+  type        = number
+  default     = 0.5
+}
+
+variable "prompt_guard_timeout_seconds" {
+  description = "HTTP timeout in seconds for Prompt Guard screening requests."
+  type        = number
+  default     = 10
+}
+
+variable "prompt_guard_max_chars" {
+  description = "Maximum characters per Prompt Guard chunk sent to Groq."
+  type        = number
+  default     = 1500
+}
+
 variable "llm_provider" {
-  description = "Document extraction and report generator provider. OpenAI requires a value in the created Secrets Manager secret before task launch."
+  description = "Structured extraction and report generator provider. OpenAI requires a value in the created Secrets Manager secret before task launch."
   type        = string
   default     = "mock"
 
@@ -218,7 +253,7 @@ variable "embedding_model" {
 }
 
 variable "llm_model" {
-  description = "Vision/PDF-capable model for document extraction and structured report generation."
+  description = "Model for structured extraction from redacted OCR text and structured report generation."
   type        = string
   default     = "gpt-4o-mini"
 }

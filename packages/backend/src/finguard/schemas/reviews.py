@@ -27,13 +27,14 @@ class AuditEventRead(BaseModel):
 
 class WorkspaceAuditEventRead(BaseModel):
     id: str
-    source: Literal["document", "membership"]
+    source: Literal["document", "membership", "procurement"]
     event_type: str
     actor_id: UUID
     created_at: datetime
     details: dict[str, object]
     document_id: UUID | None = None
     target_user_id: UUID | None = None
+    purchase_order_id: UUID | None = None
 
 
 class ReviewStatusRead(BaseModel):

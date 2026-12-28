@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from finguard.models import Document, ExtractionRun, InvoiceCase, Tenant, Vendor
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 
@@ -85,6 +86,8 @@ def test_po_multiple_grns_and_reconciliation_are_saved(
         },
     )
     assert duplicate_order.status_code == 409
+    assert "Acme Supplies" in duplicate_order.json()["detail"]
+    assert "different vendor, date or line items" in duplicate_order.json()["detail"]
     for number, quantity in (("GRN-1", "2"), ("GRN-2", "3")):
         receipt = client.post(
             f"{base}/purchase-orders/{order['id']}/goods-receipts",
@@ -130,6 +133,9 @@ def test_po_multiple_grns_and_reconciliation_are_saved(
     history = client.get(f"{base}/documents/{document.id}/reconciliations")
     assert history.status_code == 200
     assert history.json()[0]["id"] == response.json()["id"]
+    blocked_delete = client.delete(f"{base}/purchase-orders/{order['id']}")
+    assert blocked_delete.status_code == 409
+    assert "goods receipts" in blocked_delete.json()["detail"]
 
 
 def test_reconciliation_endpoints_require_authentication(
@@ -173,3 +179,143 @@ def test_purchase_orders_are_tenant_scoped(client: TestClient) -> None:
 
     response = client.get(f"/api/v1/tenants/{uuid4()}/purchase-orders")
     assert response.status_code == 403
+
+
+def test_unreferenced_purchase_order_can_be_deleted_with_audit_event(
+    client: TestClient, db_session: Session, tenant: Tenant
+) -> None:
+    from finguard.models import ProcurementAuditEvent
+
+    vendor = Vendor(tenant_id=tenant.id, name="Deleteable Supplier")
+    db_session.add(vendor)
+    db_session.flush()
+    base = f"/api/v1/tenants/{tenant.id}"
+    created = client.post(
+        f"{base}/purchase-orders",
+        json={
+            "number": "PO-DELETE-1",
+            "vendor_id": str(vendor.id),
+            "lines": [
+                {
+                    "line_number": 1,
+                    "description": "Packaging",
+                    "quantity": "3",
+                    "unit_price": "12.50",
+                    "amount": "37.50",
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    order = created.json()
+
+    deleted = client.delete(f"{base}/purchase-orders/{order['id']}")
+
+    assert deleted.status_code == 204
+    assert client.get(f"{base}/purchase-orders/{order['id']}").status_code == 404
+    assert (
+        client.post(
+            f"{base}/purchase-orders",
+            json={
+                "number": "PO-DELETE-1",
+                "vendor_id": str(vendor.id),
+                "order_date": "2026-12-28",
+                "lines": [
+                    {
+                        "line_number": 1,
+                        "description": "Replacement",
+                        "quantity": "1",
+                        "unit_price": "5.00",
+                        "amount": "5.00",
+                    }
+                ],
+            },
+        ).status_code
+        == 201
+    )
+    events = db_session.scalars(
+        select(ProcurementAuditEvent).where(
+            ProcurementAuditEvent.tenant_id == tenant.id,
+            ProcurementAuditEvent.purchase_order_id == order["id"],
+        )
+    ).all()
+    assert len(events) == 1
+    assert events[0].event_type == "purchase_order_deleted"
+    assert events[0].purchase_order_number == "PO-DELETE-1"
+    assert events[0].details["vendor_id"] == str(vendor.id)
+    workspace_events = client.get(f"{base}/audit-events").json()
+    assert any(
+        event["source"] == "procurement"
+        and event["event_type"] == "purchase_order_deleted"
+        and event["purchase_order_id"] == order["id"]
+        for event in workspace_events
+    )
+
+
+def test_purchase_order_referenced_by_reconciliation_cannot_be_deleted(
+    client: TestClient, db_session: Session, tenant: Tenant
+) -> None:
+    vendor = Vendor(tenant_id=tenant.id, name="Reconciled Supplier")
+    case = InvoiceCase(tenant_id=tenant.id, vendor_id=vendor.id)
+    db_session.add_all([vendor, case])
+    db_session.flush()
+    document = Document(
+        tenant_id=tenant.id,
+        case_id=case.id,
+        filename="invoice.pdf",
+        byte_size=12,
+        status="stored",
+    )
+    db_session.add(document)
+    db_session.flush()
+    db_session.add(
+        ExtractionRun(
+            tenant_id=tenant.id,
+            document_id=document.id,
+            run_number=1,
+            provider="mock",
+            status="succeeded",
+            normalized_data={"document_type": "invoice", "purchase_order_number": "PO-RECON-1"},
+        )
+    )
+    db_session.commit()
+    base = f"/api/v1/tenants/{tenant.id}"
+    created = client.post(
+        f"{base}/purchase-orders",
+        json={
+            "number": "PO-RECON-1",
+            "vendor_id": str(vendor.id),
+            "lines": [
+                {
+                    "line_number": 1,
+                    "description": "Components",
+                    "quantity": "2",
+                    "unit_price": "10.00",
+                    "amount": "20.00",
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    order = created.json()
+    reconciled = client.post(
+        f"{base}/documents/{document.id}/reconcile",
+        json={
+            "invoice_lines": [
+                {
+                    "line_number": 1,
+                    "description": "Components",
+                    "quantity": "2",
+                    "unit_price": "10.00",
+                    "amount": "20.00",
+                }
+            ],
+        },
+    )
+    assert reconciled.status_code == 201, reconciled.text
+
+    response = client.delete(f"{base}/purchase-orders/{order['id']}")
+
+    assert response.status_code == 409
+    assert "reconciliation history" in response.json()["detail"]
+    assert client.get(f"{base}/purchase-orders/{order['id']}").status_code == 200

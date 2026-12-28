@@ -30,6 +30,32 @@ def test_indian_pii_is_redacted_and_business_fields_are_preserved() -> None:
     } <= set(result.entity_types)
 
 
+def test_protect_business_fields_keeps_gstin_document_numbers_dates_and_amounts() -> None:
+    text = (
+        "TAX INVOICE\nGSTIN: 27ABCDE1234F1Z5\nInvoice No: INV-2026-1042\n"
+        "Invoice Date: 18/12/2026\nSubtotal: INR 10,000.00\nCGST: INR 900.00\n"
+        "Total Amount: INR 11,800.00\nContact: ravi@example.com\n"
+        "Personal PAN: ABCDE1234F\nPhone: +91 98765 43210\n"
+        "Address: 12 MG Road\nBank account 123456789012"
+    )
+    result = anonymize_text(text, protect_business_fields=True)
+
+    assert "27ABCDE1234F1Z5" in result.text
+    assert "INV-2026-1042" in result.text
+    assert "18/12/2026" in result.text
+    assert "INR 10,000.00" in result.text
+    assert "INR 900.00" in result.text
+    assert "INR 11,800.00" in result.text
+    assert "ravi@example.com" not in result.text
+    assert "Personal PAN: [REDACTED]" in result.text
+    assert "+91 98765 43210" not in result.text
+    assert "12 MG Road" not in result.text
+    assert "123456789012" not in result.text
+    assert {"IN_PAN", "IN_PHONE", "IN_ADDRESS", "IN_BANK_ACCOUNT", "EMAIL_ADDRESS"} <= set(
+        result.entity_types
+    )
+
+
 def test_unmatched_amount_like_value_is_not_redacted() -> None:
     result = anonymize_text(
         "Invoice total INR 10,000.00; phone: 98765 43210; GSTIN 27ABCDE1234F1Z5",

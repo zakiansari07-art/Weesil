@@ -171,8 +171,17 @@ resource "aws_secretsmanager_secret" "openai" {
 resource "aws_secretsmanager_secret" "ocr_space" {
   count                   = var.ocr_provider == "ocr_space" ? 1 : 0
   name_prefix             = "${local.name}/ocr-space-api-key-"
-  description             = "OCR.space free API key. Populate out of band; Terraform never stores its value."
+  description             = "OCR.space API key. Populate out of band; Terraform never stores its value."
   kms_key_id              = aws_kms_key.application.arn
   recovery_window_in_days = 7
   tags                    = { Name = "${local.name}-ocr-space-key" }
+}
+
+resource "aws_secretsmanager_secret" "groq" {
+  count                   = var.prompt_guard_provider == "groq" ? 1 : 0
+  name_prefix             = "${local.name}/groq-api-key-"
+  description             = "Groq API key for Llama Prompt Guard 2 screening. Populate out of band; Terraform never stores its value."
+  kms_key_id              = aws_kms_key.application.arn
+  recovery_window_in_days = 7
+  tags                    = { Name = "${local.name}-groq-key" }
 }

@@ -16,6 +16,7 @@ from finguard.models import (
     GoodsReceipt,
     GoodsReceiptLine,
     InvoiceCase,
+    ProcurementAuditEvent,
     PurchaseOrder,
     PurchaseOrderLine,
     ReconciliationRun,
@@ -171,8 +172,21 @@ def create_purchase_order(
             and same_lines
         ):
             return existing
+        existing_vendor = db.scalar(
+            select(Vendor.name).where(
+                Vendor.id == existing_order.vendor_id, Vendor.tenant_id == tenant_id
+            )
+        )
+        order_date = (
+            existing_order.order_date.isoformat() if existing_order.order_date else "no date"
+        )
         raise HTTPException(
-            status_code=409, detail="A different purchase order already uses this number"
+            status_code=409,
+            detail=(
+                f"Purchase order {existing_order.number} already exists for supplier "
+                f"{existing_vendor or 'unknown'} dated {order_date} with different vendor, "
+                "date or line items. Delete that purchase order first if it is no longer needed."
+            ),
         )
     order = PurchaseOrder(
         tenant_id=tenant_id,
@@ -234,6 +248,67 @@ def get_purchase_order(
     return _order_read(db, order)
 
 
+@router.delete("/purchase-orders/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_purchase_order(
+    tenant_id: UUID,
+    order_id: UUID,
+    db: Annotated[Session, Depends(get_session)],
+    membership: Annotated[Membership, Depends(write_tenant)],
+) -> None:
+    order = db.scalar(
+        select(PurchaseOrder).where(
+            PurchaseOrder.id == order_id, PurchaseOrder.tenant_id == tenant_id
+        )
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    receipt = db.scalar(
+        select(GoodsReceipt.id)
+        .where(GoodsReceipt.tenant_id == tenant_id, GoodsReceipt.purchase_order_id == order_id)
+        .limit(1)
+    )
+    if receipt is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Purchase order {order.number} has recorded goods receipts and cannot be "
+                "deleted. Remove or correct the receipt evidence first."
+            ),
+        )
+    reconciliation = db.scalar(
+        select(ReconciliationRun.id)
+        .where(
+            ReconciliationRun.tenant_id == tenant_id,
+            ReconciliationRun.purchase_order_id == order_id,
+        )
+        .limit(1)
+    )
+    if reconciliation is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Purchase order {order.number} is referenced by reconciliation history and "
+                "cannot be deleted."
+            ),
+        )
+    db.add(
+        ProcurementAuditEvent(
+            tenant_id=tenant_id,
+            actor_id=membership.user_id,
+            purchase_order_id=order.id,
+            purchase_order_number=order.number,
+            event_type="purchase_order_deleted",
+            details={
+                "purchase_order_id": str(order.id),
+                "purchase_order_number": order.number,
+                "vendor_id": str(order.vendor_id),
+            },
+        )
+    )
+    db.delete(order)
+    _commit(db)
+
+
 @router.post(
     "/purchase-orders/{order_id}/goods-receipts",
     response_model=GoodsReceiptRead,
@@ -287,7 +362,18 @@ def create_goods_receipt(
             and existing_lines == incoming_lines
         ):
             return existing
-        raise HTTPException(status_code=409, detail="A different GRN already uses this number")
+        receipt_date = (
+            existing_receipt.receipt_date.isoformat()
+            if existing_receipt.receipt_date
+            else "no date"
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Goods receipt {existing_receipt.number} already exists for this purchase "
+                f"order dated {receipt_date} with different date or received quantities."
+            ),
+        )
     receipt = GoodsReceipt(
         tenant_id=tenant_id,
         purchase_order_id=order_id,

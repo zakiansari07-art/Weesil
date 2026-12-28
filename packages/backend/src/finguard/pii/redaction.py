@@ -78,11 +78,45 @@ def _engines() -> tuple[AnalyzerEngine, Any]:
     return analyzer, cast(Any, AnonymizerEngine())  # type: ignore[no-untyped-call]
 
 
-def anonymize_text(text: str, *, preserve: list[str] | None = None) -> RedactionResult:
+_BUSINESS_FIELD_PATTERNS = (
+    re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:invoice|inv|po|purchase\s+order|grn|goods\s+receipt(?:\s+note)?|bill|challan|receipt)"
+        r"(?:\s*(?:no\.?|number|#))?\s*[:#-]?\s*[A-Z0-9][A-Z0-9/_-]*\d[A-Z0-9/_-]*\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(?i)(?:INR|₹|Rs\.?)\s*[\d,]+(?:\.\d{1,2})?"),
+    re.compile(
+        r"(?i)(?:subtotal|total|tax|amount|cgst|sgst|igst|cess|unit\s+price|rate|quantity|qty)"
+        r"\s*[:=-]?\s*[\d,]+(?:\.\d{1,2})?"
+    ),
+    re.compile(r"\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b"),
+    re.compile(r"\b\d{4}-\d{2}-\d{2}\b"),
+    re.compile(r"\b\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?\b"),
+    re.compile(r"\b\d+\.\d{2}\b"),
+)
+
+
+def _business_field_spans(text: str) -> list[tuple[int, int]]:
+    return [
+        (match.start(), match.end())
+        for pattern in _BUSINESS_FIELD_PATTERNS
+        for match in pattern.finditer(text)
+    ]
+
+
+def anonymize_text(
+    text: str,
+    *,
+    preserve: list[str] | None = None,
+    protect_business_fields: bool = False,
+) -> RedactionResult:
     analyzer, anonymizer = _engines()
     preserved_values = [value for value in preserve or [] if value]
     results = analyzer.analyze(text=text, language="en", allow_list=preserved_values)
     protected_spans: list[tuple[int, int]] = []
+    if protect_business_fields:
+        protected_spans.extend(_business_field_spans(text))
     for value in preserved_values:
         protected_spans.extend(
             (match.start(), match.end())
