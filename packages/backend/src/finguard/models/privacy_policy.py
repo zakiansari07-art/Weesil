@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -52,6 +53,11 @@ class AnonymizedDocumentContent(Base):
     extraction_run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     anonymized_text: Mapped[str] = mapped_column(Text, nullable=False)
     entity_types: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    prompt_guard_provider: Mapped[str | None] = mapped_column(String(20))
+    prompt_guard_model: Mapped[str | None] = mapped_column(String(100))
+    prompt_guard_score: Mapped[float | None] = mapped_column(Float)
+    prompt_guard_decision: Mapped[str | None] = mapped_column(String(20))
+    prompt_guard_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

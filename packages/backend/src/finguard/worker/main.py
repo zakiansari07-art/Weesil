@@ -1,6 +1,5 @@
 """Idempotent document queue consumer."""
 
-import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -22,8 +21,14 @@ from finguard.extraction.provider import (
     MockExtractionProvider,
     get_extraction_provider,
 )
+from finguard.extraction.text import DocumentTextError, TextExtractor, get_text_extractor
 from finguard.models import AnonymizedDocumentContent, Document, ExtractionRun
 from finguard.pii.redaction import PiiRedactionError, anonymize_text
+from finguard.security.prompt_guard import (
+    PromptGuardError,
+    PromptGuardProvider,
+    get_prompt_guard_provider,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +40,13 @@ class DocumentJob(BaseModel):
     extraction_run_id: UUID | None = None
 
 
-def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | None = None) -> bool:
+def process_job(
+    db: Session,
+    job: DocumentJob,
+    provider: ExtractionProvider | None = None,
+    text_extractor: TextExtractor | None = None,
+    prompt_guard: PromptGuardProvider | None = None,
+) -> bool:
     document = db.scalar(
         select(Document).where(
             Document.id == job.document_id,
@@ -67,12 +78,13 @@ def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | No
         if changed_id is None:
             return False
 
+    settings = get_settings()
     current_provider = provider or get_extraction_provider()
     if provider is None and isinstance(current_provider, MockExtractionProvider):
         fixture = {
             "purchase_order": "purchase_order",
             "goods_receipt": "grn",
-        }.get(document.document_type, get_settings().mock_extraction_fixture)
+        }.get(document.document_type, settings.mock_extraction_fixture)
         current_provider = MockExtractionProvider(fixture)
     run = _get_or_create_run(db, job, current_provider)
     if run is None or run.status == "succeeded":
@@ -86,38 +98,53 @@ def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | No
         run.started_at = datetime.now(UTC)
         db.commit()
 
+    anonymized: AnonymizedDocumentContent | None = None
+    guard_provider: PromptGuardProvider | None = None
     try:
-        result = current_provider.extract(job.object_key, document.document_type)
-        normalized_data, field_confidence = to_normalized_data(result.document)
-        text = json.dumps(normalized_data, ensure_ascii=False)
-        preserved = [
-            str(value)
-            for field, value in normalized_data.items()
-            if field
-            in {
-                "vendor_gstin",
-                "document_number",
-                "purchase_order_number",
-                "currency",
-                "subtotal",
-                "tax_amount",
-                "total_amount",
-                "cgst_amount",
-                "sgst_amount",
-                "igst_amount",
-                "cess_amount",
-            }
-            and value
-        ]
+        extractor = text_extractor or get_text_extractor(document.document_type)
+        extracted = extractor.extract(
+            settings.s3_bucket, job.object_key, run.id, document.document_type
+        )
         try:
-            redacted = anonymize_text(text, preserve=preserved)
+            redacted = anonymize_text(extracted.text, protect_business_fields=True)
         except Exception as exc:
             raise PiiRedactionError("pii_redaction_failed") from exc
+        anonymized = AnonymizedDocumentContent(
+            tenant_id=job.tenant_id,
+            document_id=job.document_id,
+            extraction_run_id=run.id,
+            anonymized_text=redacted.text,
+            entity_types=list(redacted.entity_types),
+        )
+        db.add(anonymized)
+        guard_provider = prompt_guard or get_prompt_guard_provider(settings)
+        guard_result = guard_provider.screen(redacted.text)
+        anonymized.prompt_guard_provider = guard_result.provider
+        anonymized.prompt_guard_model = guard_result.model
+        anonymized.prompt_guard_score = guard_result.score
+        anonymized.prompt_guard_decision = guard_result.decision
+        anonymized.prompt_guard_checked_at = datetime.now(UTC)
+        if guard_result.decision != "allowed":
+            raise PromptGuardError("prompt_injection_detected")
+        result = current_provider.extract(redacted.text, document.document_type)
+        normalized_data, field_confidence = to_normalized_data(result.document)
     except Exception as exc:
+        if anonymized is not None and anonymized.prompt_guard_checked_at is None:
+            anonymized.prompt_guard_provider = (
+                guard_provider.provider_name if guard_provider is not None else None
+            )
+            anonymized.prompt_guard_model = (
+                guard_provider.model if guard_provider is not None else None
+            )
+            anonymized.prompt_guard_decision = "error"
+            anonymized.prompt_guard_checked_at = datetime.now(UTC)
         run.status = "failed"
         run.failure_code = (
             exc.failure_code
-            if isinstance(exc, ExtractionProviderError | PiiRedactionError)
+            if isinstance(
+                exc,
+                ExtractionProviderError | PiiRedactionError | DocumentTextError | PromptGuardError,
+            )
             else "extraction_provider_error"
         )
         run.completed_at = datetime.now(UTC)
@@ -131,15 +158,6 @@ def process_job(db: Session, job: DocumentJob, provider: ExtractionProvider | No
     run.status = "succeeded"
     run.failure_code = None
     run.completed_at = datetime.now(UTC)
-    db.add(
-        AnonymizedDocumentContent(
-            tenant_id=job.tenant_id,
-            document_id=job.document_id,
-            extraction_run_id=run.id,
-            anonymized_text=redacted.text,
-            entity_types=list(redacted.entity_types),
-        )
-    )
     db.commit()
     return True
 

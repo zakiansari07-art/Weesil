@@ -1,136 +1,218 @@
 # Weesil
 
-### Evidence-Linked Accounts Payable Controls for Indian Businesses
+### Every invoice checked against the evidence behind it.
 
-Weesil is an AI-powered accounts payable platform designed to streamline invoice reconciliation and financial verification.
+**Weesil is building a better way for Indian businesses to review, verify, and manage accounts payable.**
 
-It brings invoices, purchase orders and goods-receipt notes into a unified review workflow, combining deterministic financial controls, document intelligence, policy-aware RAG and LLM-powered explanations.
+Finance teams work with invoices, purchase orders, goods-receipt notes, and company policies to determine whether a payment is ready for approval. Much of this verification still involves manual checks, disconnected documents, and repetitive reconciliation.
 
-The platform helps finance teams identify discrepancies, understand supporting evidence and make informed approval decisions while keeping financial authority with authorized humans.
+We're building Weesil to bring that process into one place.
+
+The product combines document intelligence, deterministic financial controls, and policy-grounded explanations to help finance teams identify discrepancies and understand the evidence behind them.
+
+The goal is simple: make invoice verification easier to review, easier to understand, and easier to audit.
+
+**Financial decisions stay with people. Weesil helps them make those decisions with better evidence.**
+
+[Website](https://weesil.com) · [GitHub](https://github.com/zakiansari07-art/Weesil)
 
 ---
 
-## Product Overview
+## The product
 
-### Weesil Dashboard
+Weesil brings the accounts payable review process into a unified workspace.
 
+Instead of checking invoices against separate documents and manually tracing discrepancies, reviewers can work with the relevant financial records, validation results, and supporting policy context together.
+
+### Product preview
+
+<!-- Add actual product screenshots here when available. -->
+
+<!--
 ![Weesil Dashboard](docs/assets/dashboard.png)
+-->
 
-### Invoice Review Workspace
+### What we're building
 
-![Weesil Workflow](docs/assets/workflow.png)
+**Document intelligence**
 
-## Core Capabilities
+Upload invoices, purchase orders, and goods-receipt notes. Weesil reads embedded PDF text (falling back to OCR for scans and images), redacts personal data, screens for prompt injection, and extracts structured fields from redacted text only. Extracted information and line items can be reviewed and corrected before they are used in financial checks.
 
-### 1. Document Processing and Extraction
+**Three-way matching**
 
-- Upload invoices, purchase orders and goods-receipt notes.
-- Extract structured fields and multi-row line items.
-- Review and correct extracted information before processing.
-- Multimodal LLM extraction for PDF and image uploads with strict structured output schemas (mock fixtures locally; legacy OCR.space/Textract adapters remain configurable).
+Compare invoice information against purchase orders and goods-receipt records to identify discrepancies in quantities, prices, and received goods.
 
-### 2. Three-Way Matching and Financial Verification
+**Financial verification**
 
-Reconcile invoices against purchase orders and goods-receipt notes using deterministic business rules.
+Run deterministic checks covering invoice arithmetic, GSTIN structure, tax calculations, duplicate invoices, and cumulative goods-receipt reconciliation.
 
-Validation includes:
+**Policy-aware explanations**
 
-- GSTIN structure validation.
-- Invoice arithmetic and tax calculations.
-- Duplicate invoice detection.
-- Invoice-to-PO price and quantity matching.
-- Cumulative goods-receipt reconciliation.
+Retrieve relevant company policy excerpts to give reviewers additional context when investigating discrepancies.
 
-### 3. Policy-Aware RAG
+**Human-controlled approvals**
 
-- Ingest company policies in DOCX and searchable PDF formats.
-- Extract and review policy content.
-- Approve policy versions before retrieval.
-- Retrieve relevant, effective and tenant-scoped policy excerpts.
-- Provide policy context for explaining financial discrepancies.
+Give authorised reviewers the information needed to record approval decisions and supporting reasons. Weesil does not independently approve invoices or execute payments.
 
-### 4. LLM-Powered Explanations
+**Traceability**
 
-LangGraph orchestrates the analysis workflow, while LangChain integrates LLM and retrieval capabilities.
+Keep a record of extracted information, corrections, validation results, policy versions, analysis runs, approval outcomes, and procurement changes such as purchase-order deletions.
 
-The LLM receives structured findings and relevant policy excerpts to generate explanations.
+**Procurement safeguards**
 
-Financial validation and reconciliation remain deterministic. The LLM does not independently determine whether an invoice should be approved.
+Purchase orders can be removed only when no goods receipt or reconciliation history references them. Blocked deletions explain the dependency, and successful deletions are written to an append-only procurement audit trail.
 
-### 5. Human-in-the-Loop Approval
+---
 
-- Authorized approvers review financial findings.
-- Decisions require human input and supporting reasons.
-- Approval outcomes are recorded for traceability.
-- No automatic payment execution.
+## How it works
 
-### 6. Auditability and Data Protection
+The review workflow is built around the relationship between three financial records.
 
-- Traceable document extraction and corrections.
-- Validation and reconciliation snapshots.
-- Analysis runs and policy versions.
-- User membership and approval records.
-- Tenant-scoped authorization.
-- PII detection and redaction using Microsoft Presidio.
+1. **Upload documents** — Add an invoice, its purchase order, and associated goods-receipt notes.
+2. **Review extracted information** — Inspect and correct extracted fields and line items.
+3. **Run financial checks** — Reconcile quantities, prices, tax calculations, and supporting records using deterministic rules.
+4. **Retrieve policy context** — Find relevant approved company policies that help explain identified discrepancies.
+5. **Review findings** — Understand what failed, why it matters, and which records support the finding.
+6. **Record a decision** — An authorised person reviews the evidence and records the outcome.
+
+The system assists the review process. Final financial authority remains with the business.
 
 ---
 
 ## System Architecture
 
-Weesil follows a modular monolith architecture with a separate background document-processing worker.
+### Application Architecture
 
-![Weesil Architecture](docs/assets/architecture.png)
+Weesil follows a modular monolith architecture with dedicated background workers for asynchronous document processing. Financial validation, document intelligence, policy retrieval, and approval workflows remain separate responsibilities.
 
-### Technology Stack
+[Weesil Architecture](docs/assets/architecture-weesil.png)
 
-| Layer | Technologies |
+___ 
+
+### Architecture principles
+
+- **Deterministic financial controls:** Reconciliation and validation use explicit business rules rather than LLM-generated decisions.
+- **Asynchronous document processing:** SQS and background workers handle document-processing tasks outside the main request cycle.
+- **Policy-grounded intelligence:** LangGraph orchestrates AI workflows, while policy retrieval provides relevant context for explanations.
+- **Tenant isolation:** Authentication and role-based access controls protect tenant-specific financial records and documents.
+- **Privacy first:** Original documents remain unchanged in private storage. Only redacted text is sent to the LLM, and prompt-injection screening fails closed before extraction.
+- **Human-controlled approvals:** AI assists with analysis and explanations; authorised reviewers retain final decision-making authority.
+
+ ---
+
+## Product principles
+
+Weesil is being developed around a few core principles.
+
+**1. Evidence over guesswork**
+
+A financial finding should be traceable to the underlying documents and relevant business rules.
+
+**2. Deterministic controls over AI decisions**
+
+Financial validation and reconciliation are handled by explicit business rules, not LLM-generated decisions.
+
+**3. Policy-grounded explanations**
+
+AI-generated explanations use relevant, approved policy context without overriding financial validation results.
+
+**4. Human authority**
+
+Only authorised people can record approval decisions. The product does not independently authorise payments.
+
+**5. Privacy and isolation**
+
+Financial records, documents, and policies are protected through tenant-scoped access controls and data-handling safeguards.
+
+---
+
+## Current product scope
+
+Weesil is under active development. The current implementation focuses on establishing the core accounts payable review workflow.
+
+| Area | Current scope |
+|---|---|
+| Geography | India-focused invoice verification |
+| Currency and tax | INR and GST-related validation |
+| Documents | Invoices, purchase orders, and GRNs with PDF text-layer/OCR extraction and human review |
+| Reconciliation | Invoice-to-PO matching with associated GRN evidence |
+| Procurement safeguards | Reference checks before PO deletion and append-only procurement audit events |
+| Policy | Tenant-scoped policy retrieval |
+| Approval | Human-controlled, single-stage approval |
+| AI | Configurable OCR, Prompt Guard, extraction, LLM, and embedding providers |
+
+ERP integrations and automated payment execution are outside the current scope.
+
+### Development priorities
+
+As development progresses, the focus is on:
+
+- Improving document extraction and correction workflows.
+- Expanding financial validation and reconciliation coverage.
+- Refining the invoice exception review experience.
+- Improving evidence navigation and audit traceability.
+- Expanding automated tests and deployment readiness.
+
+The product and its architecture will continue to evolve as these workflows are refined.
+
+---
+
+## Engineering and architecture
+
+Weesil uses a modular monolith architecture with a separate background worker for document processing.
+
+The application separates financial validation, document processing, policy retrieval, and approval workflows so that each responsibility can be developed and tested independently.
+
+### Technology stack
+
+| Layer | Technology |
 |---|---|
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS |
 | Backend | Python 3.12+, FastAPI, Pydantic |
 | Database | PostgreSQL, pgvector |
-| ORM and Migrations | SQLAlchemy 2, Alembic |
-| AI Orchestration | LangGraph, LangChain |
-| LLM and Embeddings | OpenAI, configurable provider interfaces |
-| Document Processing | Multimodal OpenAI extraction (strict Pydantic schemas); legacy OCR.space/Amazon Textract adapters |
+| ORM and migrations | SQLAlchemy 2, Alembic |
+| AI orchestration | LangGraph, LangChain |
+| LLM and embeddings | OpenAI, configurable provider interfaces |
+| Document processing | PDF text layer / OCR text extraction, Presidio redaction, Prompt Guard 2 screening, structured LLM extraction |
 | Privacy | Microsoft Presidio |
 | Authentication | Amazon Cognito, JWT, tenant-based RBAC |
 | Storage | Amazon S3, LocalStack |
-| Background Processing | Amazon SQS, Python worker |
+| Background processing | Amazon SQS, Python worker |
 | Infrastructure | Terraform, AWS ECS Fargate, ECR, ALB, RDS |
-| Monitoring and Security | CloudWatch, KMS, Secrets Manager |
-| Testing | Pytest, Ruff, mypy, ESLint, TypeScript |
+| Monitoring and security | CloudWatch, KMS, Secrets Manager |
+| Testing and quality | Pytest, Ruff, mypy, ESLint, TypeScript |
 
----
+### Architecture decisions
 
-## Engineering Design
+**Deterministic financial validation**
 
-**Deterministic financial controls**
+Reconciliation and financial checks are implemented using explicit business rules. The LLM does not determine whether an invoice passes financial validation.
 
-Financial validation and reconciliation are implemented using business rules rather than LLM-generated decisions.
+**Policy-grounded retrieval**
 
-**Policy-grounded explanations**
+Policy retrieval is restricted to approved and effective versions belonging to the current tenant. Retrieved content provides context for explanations without overriding validation results.
 
-RAG retrieves approved and effective policy versions belonging to the current tenant. Retrieved policy content provides context without overriding deterministic findings.
+**Controlled AI processing**
 
-**PII protection**
+LangGraph orchestrates analysis workflows, while LangChain integrates LLM and retrieval capabilities. Structured findings and relevant policy excerpts are used to generate explanations.
 
-Microsoft Presidio detects and redacts relevant sensitive information before it is sent to the LLM.
+**Data protection and prompt-injection screening**
 
-**Human-controlled decisions**
-
-Only authorized users can record approval decisions. The platform does not execute payments.
-
-**Provider-independent integrations**
-
-Document extraction, LLM and embedding providers are configurable, allowing local mock implementations and external services to use the same application interfaces.
+The worker extracts document text first, keeps original files unchanged in private storage, and runs Microsoft Presidio before any LLM call. Business-critical fields such as GSTIN, document numbers, dates and amounts are protected during redaction. Redacted text is screened by Llama Prompt Guard 2 through a configurable provider; screening fails closed when the provider is unavailable, so blocked or unscreened content never reaches the LLM.
 
 **Tenant isolation**
 
-API-level authentication and role-based authorization protect tenant-specific documents, policies and financial records.
+Authentication and role-based authorisation protect tenant-specific financial records, documents, and policies.
+
+**Configurable providers**
+
+OCR, Prompt Guard screening, document extraction, LLM, and embedding integrations use configurable provider interfaces. Local mock implementations and external services use the same application interfaces.
 
 ---
 
-## Run Locally
+## Getting started
+
+The repository includes a Docker Compose setup for running Weesil locally.
 
 ### Prerequisites
 
@@ -141,7 +223,7 @@ API-level authentication and role-based authorization protect tenant-specific do
 ### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/zakiansari07-art/Weesil.git
 cd Weesil
 ```
 
@@ -151,9 +233,16 @@ cd Weesil
 cp .env.example .env
 ```
 
-The default configuration uses local mock providers for document extraction, embeddings and report generation.
+The default configuration uses local deterministic mock providers for OCR, Prompt Guard screening, extraction, embeddings, LLM analysis, and report generation. PDFs with an embedded text layer are read directly without an external OCR call.
 
 Configure external provider credentials in `.env` when required.
+
+| Setting | Local default | External option |
+|---|---|---|
+| `OCR_PROVIDER` | `mock` | `ocr_space` or `textract` |
+| `LLM_PROVIDER` | `mock` | `openai` |
+| `EMBEDDING_PROVIDER` | `mock` | `openai` |
+| `PROMPT_GUARD_PROVIDER` | `mock` | `groq` |
 
 Never commit API keys or secrets.
 
@@ -173,12 +262,14 @@ docker compose exec api alembic upgrade head
 
 | Service | URL |
 |---|---|
-| Frontend | [http://localhost:3000](http://localhost:3000) |
-| Backend API | [http://localhost:8000](http://localhost:8000) |
-| Health Check | [http://localhost:8000/health](http://localhost:8000/health) |
-| Readiness Check | [http://localhost:8000/ready](http://localhost:8000/ready) |
+| Frontend | http://localhost:3000 |
+| Backend API | http://localhost:8000 |
+| Health check | http://localhost:8000/health |
+| Readiness check | http://localhost:8000/ready |
 
-For local authentication, seed a demo tenant and admin after running migrations:
+### 6. Set up local authentication
+
+For local development, seed a demo tenant and administrator after running migrations:
 
 ```bash
 docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
@@ -196,40 +287,71 @@ ON CONFLICT (tenant_id, user_id) DO NOTHING;
 SQL
 ```
 
-When `NEXT_PUBLIC_COGNITO_CLIENT_ID` is empty, the web app shows a local sign-in form that accepts these UUIDs and sends `Authorization: Bearer local:<user-id>` to the API (accepted only when `APP_ENV=local`):
+When `NEXT_PUBLIC_COGNITO_CLIENT_ID` is empty, the web application provides a local sign-in form that accepts these UUIDs.
 
 | Field | Value |
 |---|---|
 | Tenant ID | `00000000-0000-4000-8000-000000000001` |
 | User ID | `00000000-0000-4000-8000-000000000002` |
 
-Verify the session with:
+The local authentication token is accepted only when `APP_ENV=local`.
 
-```bash
-curl -H "Authorization: Bearer local:00000000-0000-4000-8000-000000000002" \
-  http://localhost:8000/api/v1/tenants/00000000-0000-4000-8000-000000000001/vendors
-```
+### Using external AI providers
 
-#### Using external extraction / LLM / embedding providers without AWS
+The default local setup uses mock providers and does not require external services.
 
-The default `.env.example` uses mock providers and needs no external services. To exercise real providers locally, set these in `.env` and restart with `docker compose up -d`:
+To use OpenAI for structured extraction, LLM processing, and embeddings, configure the following in `.env`:
 
-```bash
+```env
 LLM_PROVIDER=openai
 LLM_MODEL=gpt-4o-mini
-OPENAI_API_KEY=<openai api key>
+OPENAI_API_KEY=<your-openai-api-key>
+
 EMBEDDING_PROVIDER=openai
 EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
 ```
 
-- **Document extraction** uses `LLM_PROVIDER`: `mock` uses deterministic fixtures, while `openai` sends the uploaded PDF/image directly to the multimodal model with a strict Pydantic schema. Set `LLM_PROVIDER=openai`, `OPENAI_API_KEY` and a vision/PDF-capable `LLM_MODEL` (default `gpt-4o-mini`). The worker container receives these settings from `.env`. For mock extraction, `MOCK_EXTRACTION_FIXTURE` selects the invoice fixture (for example `invoice`, `incomplete`, or `failure`); PO and GRN uploads select their type fixtures automatically.
-- The older `OCR_PROVIDER` adapters (`ocr_space` and `textract`) remain configurable for compatibility, but the extraction workflow now uses the multimodal provider instead of OCR-only parsing. `ocr_space` calls an external API and is limited to 1 MB files, 3 PDF pages and its free quota; use synthetic documents only.
-- **OpenAI** also powers report generation and policy embeddings; `EMBEDDING_DIMENSIONS` must stay `1536`. Policies embedded with a different `EMBEDDING_PROVIDER` are not retrieved until re-uploaded or the database is reset.
-- Sending a document to a multimodal model transmits the document content needed for extraction; uploaded originals remain unchanged in private storage and stored downstream excerpts are still passed through Presidio redaction.
-- Keep API keys in `.env` only (it is gitignored); never commit them to `.env.example`.
+For text extraction, choose the embedded PDF text layer (used automatically when present) with OCR fallback:
 
-### 6. Stop the application
+```env
+OCR_PROVIDER=ocr_space
+OCR_SPACE_API_KEY=<your-ocr-space-api-key>
+# or OCR_PROVIDER=textract for AWS Textract
+```
+
+For prompt-injection screening, configure Groq's Llama Prompt Guard 2 model (recommended outside local mock mode and the Terraform default):
+
+```env
+PROMPT_GUARD_PROVIDER=groq
+PROMPT_GUARD_MODEL=meta-llama/llama-prompt-guard-2-86m
+PROMPT_GUARD_THRESHOLD=0.5
+PROMPT_GUARD_TIMEOUT_SECONDS=10
+PROMPT_GUARD_MAX_CHARS=1500
+GROQ_API_KEY=<your-groq-api-key>
+GROQ_API_BASE_URL=https://api.groq.com/openai/v1
+```
+
+Screening is fail-closed: missing keys, timeouts, HTTP errors and invalid scores block extraction with a typed failure code (`prompt_guard_unavailable`, `prompt_guard_timeout`, `prompt_guard_invalid_response`, `prompt_guard_api_key_missing`) instead of sending unscreened text to the LLM. Detected prompt injection fails with `prompt_injection_detected` and is recorded on the extraction run.
+
+Restart the services:
+
+```bash
+docker compose up -d
+```
+
+Additional notes:
+
+- Mock extraction and mock screening use deterministic fixtures; the local default is `PROMPT_GUARD_PROVIDER=mock`.
+- PDFs with an embedded text layer are read with pypdf; scanned PDFs and images use the configured OCR provider (`ocr_space` locally, `textract` on AWS). OCR.space's free endpoint limits files to 1 MB and 3 PDF pages.
+- The document pipeline runs in strict order: extract text → Presidio redaction → Prompt Guard screening → structured LLM extraction. Original PDFs or images are never sent to the LLM; only redacted extracted text is sent.
+- Presidio protects business-critical fields needed for validation (GSTIN, document numbers, dates, currency and amounts) while redacting PAN, Aadhaar, bank accounts, phone numbers, emails, and addresses. This field protection is pattern-based and should be reviewed against real invoice layouts.
+- Screening metadata (provider, model, score, decision, timestamp) and the redacted text are stored on `AnonymizedDocumentContent`; original files remain unchanged in private storage.
+- Policy embeddings must use compatible dimensions and provider settings for retrieval to work correctly.
+- Sending documents to an external provider transmits the content required for processing. Review your data-handling requirements before using real financial documents.
+- Keep API keys in `.env` only. In AWS deployments, configure secrets through Secrets Manager (the deploy script prompts for required keys).
+
+### Stop the application
 
 ```bash
 docker compose down
@@ -243,9 +365,11 @@ docker compose logs
 
 ---
 
-## Testing
+## Testing and quality
 
-Backend checks:
+Automated tests cover the main financial and application workflows.
+
+### Backend
 
 ```bash
 ruff check .
@@ -253,41 +377,60 @@ mypy packages/backend/src
 pytest
 ```
 
-Frontend checks:
+### Frontend
 
 ```bash
 docker compose run --rm --no-deps web sh -c 'npm run lint && npm run typecheck && npm run build'
 ```
 
-Tests cover tenant authorization, document processing, multimodal extraction schemas and mapping, financial validation, reconciliation, policy retrieval, evidence verification and human approval.
+Test coverage includes:
 
-External extraction, LLM, OCR and AWS calls are mocked in automated tests.
+- Tenant authorisation.
+- PDF text-layer extraction with OCR fallback, OCR normalization, Presidio redaction with business-field protection, fail-closed Prompt Guard screening (blocked, unavailable, timeout, invalid response), and extraction schemas.
+- Worker pipeline ordering and screening metadata persistence.
+- Financial validation and reconciliation, including duplicate PO/GRN conflict details and purchase-order deletion safeguards with procurement audit events.
+- Policy retrieval and evidence verification.
+- Human approval workflows.
+
+External extraction, LLM, OCR, Prompt Guard, and AWS calls are mocked in automated tests. Some backend tests expect an empty database, so run the full suite against a fresh temporary database after applying migrations.
 
 ---
 
-## AWS Deployment
+## AWS deployment
 
-Weesil includes an optional Terraform setup for AWS: VPC, ECS Fargate, ECR, ALB, RDS PostgreSQL, S3, SQS, Cognito, KMS, Secrets Manager and CloudWatch.
+The repository includes an optional Terraform configuration for deploying a development/demo environment on AWS.
+
+The infrastructure configuration includes:
+
+- VPC and networking.
+- ECS Fargate and ECR.
+- Application Load Balancer.
+- RDS PostgreSQL.
+- S3 and SQS.
+- Cognito authentication.
+- KMS and Secrets Manager.
+- CloudWatch monitoring.
 
 ### Prerequisites
 
 - Terraform 1.9+
-- AWS CLI configured with a profile for a disposable development account
-- Docker, `jq` and Python 3
-- An issued ACM certificate and the HTTPS origin for the web app
+- AWS CLI configured with an appropriate profile.
+- Docker, `jq`, and Python 3.
+- An ACM certificate and HTTPS origin for the web application.
 
 ### Configure and validate
 
 ```bash
 cd infra/terraform
+
 cp demo.tfvars.example demo.auto.tfvars
-# Edit non-secret settings in demo.auto.tfvars
+
 terraform init
 terraform fmt -check -recursive
 terraform validate
 ```
 
-Do not commit Terraform state, `*.tfvars`, credentials or API keys. Configure AWS credentials through your local AWS CLI profile. Use a remote, encrypted state backend before team or production use.
+Edit non-secret settings in `demo.auto.tfvars`.
 
 ### Deploy
 
@@ -297,9 +440,9 @@ From the repository root:
 ./scripts/aws-demo.sh deploy
 ```
 
-The script checks the AWS account and region, displays Terraform plans and requires confirmation before provisioning. It builds and pushes the application images, configures provider secrets in AWS Secrets Manager when needed, enables the services and runs database migrations.
+The script checks the AWS account and region, presents Terraform plans, and requires confirmation before provisioning resources. It prompts for required provider API keys (OpenAI, OCR.space when selected, and Groq for Prompt Guard) and stores them in AWS Secrets Manager rather than in code or state.
 
-Review each plan and expected AWS costs before confirming. Document extraction and reports use `llm_provider`/`llm_model` (`openai` requires an OpenAI API key in Secrets Manager; `mock` uses deterministic fixtures). The legacy OCR.space/Textract settings remain available for compatibility but are no longer used by the worker extraction path; OCR.space was intended for synthetic demo documents only.
+Review the deployment plan and expected AWS costs before proceeding.
 
 ### Destroy the demo environment
 
@@ -307,36 +450,70 @@ Review each plan and expected AWS costs before confirming. Document extraction a
 ./scripts/aws-demo.sh destroy
 ```
 
-The script requires you to type the exact deletion confirmation. Teardown permanently deletes uploaded S3 document versions; the demo RDS configuration skips a final snapshot by default. Export anything you need first, then verify that no billable resources or retained snapshots remain in AWS.
+The teardown process requires explicit confirmation.
 
-**Cost warning:** AWS resources created by this setup are billable. The deployment is intended for evaluation, not production capacity. Never put secret values in Terraform variables, `.tfvars` files or command-line arguments.
+**Important:** AWS resources created by this configuration are billable. This setup is intended for evaluation and development, not production capacity. Teardown permanently deletes uploaded S3 document versions, and the demo RDS configuration skips a final snapshot by default.
 
-See the [Terraform AWS deployment guide](infra/terraform/README.md) for configuration details, provider options, outputs, IAM requirements and manual teardown instructions.
+Do not commit Terraform state, `.tfvars` files, credentials, or API keys.
 
----
-
-## Current Scope
-
-- India-focused INR and GST invoice verification.
-- One invoice matched against one purchase order with associated GRN evidence.
-- Tenant-scoped policy retrieval.
-- One human approval stage.
-- Configurable document extraction, LLM and embedding providers.
-
-ERP integrations and automated payment execution are outside the current scope.
+See the Terraform AWS deployment guide in the repository for additional configuration and teardown details.
 
 ---
 
-## Author
+## Project structure
 
-**Zaki Ansari**
+```text
+Weesil/
+├── apps/
+│   └── web/                 # Frontend application
+├── packages/
+│   └── backend/             # Backend application
+├── services/                # Background processing services
+├── infra/
+│   └── terraform/           # AWS infrastructure
+├── scripts/                 # Development and deployment scripts
+├── tests/                   # Automated tests
+├── test_assets/             # Test documents and fixtures
+├── docs/                    # Project documentation
+├── docker-compose.yml
+├── pyproject.toml
+└── README.md
+```
 
-- [GitHub](https://github.com/zakiansari07-art)
+---
+
+## What's next
+
+We're continuing to develop Weesil around the needs of finance teams reviewing business payments.
+
+Our near-term priorities include:
+
+- Making document extraction more reliable across different document formats.
+- Improving the reviewer experience for identifying and resolving discrepancies.
+- Expanding financial validation scenarios.
+- Making evidence and policy context easier to navigate.
+- Strengthening application reliability, testing, and deployment processes.
+
+This is an evolving product, and the roadmap will change as the implementation develops.
+
+---
+
+## About Weesil
+
+Weesil is an early-stage product focused on improving accounts payable verification for Indian businesses.
+
+We're interested in making financial workflows more transparent, traceable, and easier for people to review.
+
+**Have questions or want to learn more?**
+
+Visit [weesil.com](https://weesil.com).
+
+---
 
 ## License
 
-This project is licensed under the Apache License 2.0.
+This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
 
-Copyright 2026 Zaki Ansari.
+---
 
-See the [LICENSE](LICENSE) file for the full license text.
+<sub>Built with a focus on evidence, accountability, and human-controlled financial decisions.</sub>

@@ -1,5 +1,5 @@
 from finguard.models.analysis import AnalysisRun
-from finguard.models.audit import AuditEvent
+from finguard.models.audit import AuditEvent, ProcurementAuditEvent
 from finguard.models.base import Base
 from finguard.models.case_management import Document, InvoiceCase
 from finguard.models.extraction import ExtractionCorrection, ExtractionRun
@@ -33,6 +33,7 @@ __all__ = [
     "InvoiceCase",
     "Membership",
     "MembershipAuditEvent",
+    "ProcurementAuditEvent",
     "PurchaseOrder",
     "PurchaseOrderLine",
     "PolicyChunk",

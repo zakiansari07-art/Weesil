@@ -117,7 +117,8 @@ resource "aws_iam_role_policy" "execution_secrets" {
       Resource = concat(
         [aws_db_instance.main.master_user_secret[0].secret_arn],
         aws_secretsmanager_secret.openai[*].arn,
-        aws_secretsmanager_secret.ocr_space[*].arn
+        aws_secretsmanager_secret.ocr_space[*].arn,
+        aws_secretsmanager_secret.groq[*].arn
       )
       }, {
       Effect   = "Allow"
@@ -218,6 +219,12 @@ locals {
       valueFrom = aws_secretsmanager_secret.ocr_space[0].arn
     }
   ] : []
+  groq_secrets = var.prompt_guard_provider == "groq" ? [
+    {
+      name      = "GROQ_API_KEY"
+      valueFrom = aws_secretsmanager_secret.groq[0].arn
+    }
+  ] : []
   backend_environment = [
     { name = "APP_ENV", value = "production" },
     { name = "AWS_DEFAULT_REGION", value = var.aws_region },
@@ -236,7 +243,12 @@ locals {
     { name = "EMBEDDING_DIMENSIONS", value = "1536" },
     { name = "LLM_PROVIDER", value = var.llm_provider },
     { name = "LLM_MODEL", value = var.llm_model },
-    { name = "EXTRACTION_TIMEOUT_SECONDS", value = "60" }
+    { name = "EXTRACTION_TIMEOUT_SECONDS", value = "60" },
+    { name = "PROMPT_GUARD_PROVIDER", value = var.prompt_guard_provider },
+    { name = "PROMPT_GUARD_MODEL", value = var.prompt_guard_model },
+    { name = "PROMPT_GUARD_THRESHOLD", value = tostring(var.prompt_guard_threshold) },
+    { name = "PROMPT_GUARD_TIMEOUT_SECONDS", value = tostring(var.prompt_guard_timeout_seconds) },
+    { name = "PROMPT_GUARD_MAX_CHARS", value = tostring(var.prompt_guard_max_chars) }
   ]
   container_log_configuration = {
     logDriver = "awslogs"
@@ -333,7 +345,12 @@ resource "aws_ecs_task_definition" "worker" {
     essential   = true
     command     = ["python", "-m", "finguard.worker.main"]
     environment = local.backend_environment
-    secrets     = concat(local.database_secrets, local.openai_secrets)
+    secrets = concat(
+      local.database_secrets,
+      local.openai_secrets,
+      local.ocr_space_secrets,
+      local.groq_secrets
+    )
     logConfiguration = {
       logDriver = "awslogs"
       options = {

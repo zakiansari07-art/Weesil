@@ -98,3 +98,8 @@ output "ocr_space_secret_arn" {
   description = "Secrets Manager secret ARN for the optional OCR.space API key."
   value       = try(aws_secretsmanager_secret.ocr_space[0].arn, null)
 }
+
+output "groq_secret_arn" {
+  description = "Secrets Manager secret ARN for the optional Groq Prompt Guard API key."
+  value       = try(aws_secretsmanager_secret.groq[0].arn, null)
+}

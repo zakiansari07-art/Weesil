@@ -71,3 +71,42 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class ProcurementAuditEvent(Base):
+    __tablename__ = "procurement_audit_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('purchase_order_deleted')",
+            name="ck_procurement_audit_events_event_type",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_id"],
+            ["memberships.tenant_id", "memberships.user_id"],
+            name="fk_procurement_audit_events_tenant_actor",
+        ),
+        Index(
+            "ix_procurement_audit_events_tenant_created",
+            "tenant_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "tenants.id",
+            name="fk_procurement_audit_events_tenant_id_tenants",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+    )
+    actor_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    purchase_order_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    purchase_order_number: Mapped[str] = mapped_column(String(100), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

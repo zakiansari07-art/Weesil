@@ -228,6 +228,9 @@ tbody tr:hover { background: #fbfcfb; }
 .procurement-form .button { grid-column: 1 / -1; justify-self: end; }
 .po-select { max-width: 260px; }
 .po-select select { padding: 8px; font-size: 10px; }
+.po-list { display: grid; gap: 6px; max-width: 420px; }
+.po-list-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 1px solid #e8eee8; border-radius: 6px; color: #68756e; background: #fbfcfb; font-size: 9px; }
+.po-list-row b { color: #46574d; }
 .po-summary { display: grid; gap: 6px; padding: 9px 11px; border-left: 2px solid #96bea2; color: #77847c; background: #f7faf7; font-size: 9px; }
 .po-summary b { color: #46574d; }
 .line-editor-heading { margin-top: 16px; margin-bottom: 8px; }
@@ -491,6 +494,7 @@ tbody tr:hover { background: #fbfcfb; }
 .activity-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px 0; border-top: 1px solid var(--line); }
 .activity-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 50%; color: var(--blue); background: #e8f0fe; }
 .activity-icon.membership { color: #188038; background: #e6f4ea; }
+.activity-icon.procurement { color: #7a5c12; background: #fbf3dd; }
 .activity-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .activity-copy strong { color: #202124; font-size: 13px; text-transform: capitalize; }
 .activity-copy small, .activity-copy span, .activity-row time { color: #5f6368; font-size: 12px; overflow-wrap: anywhere; }

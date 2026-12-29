@@ -1,5 +1,107 @@
 # Project Status
 
+## 2026-12-28 — Text-first extraction, PII/prompt-guard screening, and PO deletion
+
+### Completed
+
+- Added text-first document extraction before AI processing:
+  - `finguard/extraction/text.py` extracts embedded PDF text layers with `pypdf`, then falls back to the configured OCR provider for scanned PDFs and images.
+  - Supports OCR.space locally (`OCR_PROVIDER=ocr_space`), AWS Textract (`OCR_PROVIDER=textract`), and deterministic mock fixtures (`OCR_PROVIDER=mock`).
+  - Normalizes OCR lines and table rows into plain text without duplicating OCR.space markdown tables.
+- Refactored LLM extraction to consume only redacted extracted text:
+  - `ExtractionProvider.extract(text, document_type)` no longer reads private S3 objects or sends PDFs/images to OpenAI.
+  - Removed multimodal file/image payloads and base64 encoding from the extraction provider.
+- Strengthened Presidio redaction for document text before any external AI:
+  - `anonymize_text(..., protect_business_fields=True)` protects GSTIN, document/PO/GRN numbers, currency and labelled amounts, dates, comma-formatted numbers and decimal amounts while still redacting PAN, Aadhaar, bank accounts, phone numbers, emails and addresses.
+- Added fail-closed prompt-injection screening:
+  - `finguard/security/prompt_guard.py` defines a provider boundary with `GroqPromptGuardProvider` (default model `meta-llama/llama-prompt-guard-2-86m`, chunking, threshold, timeout) and deterministic `MockPromptGuardProvider`.
+  - Missing API key, timeout, HTTP error, non-200 response, invalid score and detected injection all produce typed failures; blocked/unavailable screening never calls the LLM.
+  - Worker pipeline order is now: extract text → Presidio redaction → Prompt Guard screening → LLM extraction.
+  - Added typed failure codes `document_text_extraction_failed`, `pii_redaction_failed`, `prompt_injection_detected`, `prompt_guard_unavailable`, `prompt_guard_timeout`, `prompt_guard_invalid_response`, `prompt_guard_api_key_missing`, plus frontend failure messages.
+- Persisted screening metadata on `AnonymizedDocumentContent` (`prompt_guard_provider`, `prompt_guard_model`, `prompt_guard_score`, `prompt_guard_decision`, `prompt_guard_checked_at`) with Alembic migration `0017_document_screening`.
+- Added purchase-order deletion safeguards and auditability:
+  - `DELETE /api/v1/tenants/{tenant_id}/purchase-orders/{order_id}` rejects deletion with 409 when referenced by goods receipts or reconciliation runs; cascades unreferenced PO lines.
+  - Added append-only `ProcurementAuditEvent` (`0018_procurement_audit`) recording the actor, PO snapshot and deletion details; included procurement events in workspace audit activity.
+  - Improved duplicate PO/GRN conflict messages to name the existing record, supplier/date and required resolution.
+  - Added a tenant PO list with delete actions in the invoice review procurement block and refresh after deletion.
+- Wired configuration and deployment:
+  - Added Prompt Guard settings to `config.py`, `.env.example`, `docker-compose.yml`, Terraform worker environment/secrets/IAM/outputs, and `scripts/aws-demo.sh` secret setup.
+  - Updated README architecture diagram, stack, setup, provider settings and testing notes.
+
+### Changed files
+
+- `packages/backend/src/finguard/extraction/text.py` (new)
+- `packages/backend/src/finguard/security/__init__.py` (new)
+- `packages/backend/src/finguard/security/prompt_guard.py` (new)
+- `packages/backend/src/finguard/extraction/provider.py`
+- `packages/backend/src/finguard/pii/redaction.py`
+- `packages/backend/src/finguard/worker/main.py`
+- `packages/backend/src/finguard/config.py`
+- `packages/backend/src/finguard/models/__init__.py`
+- `packages/backend/src/finguard/models/audit.py`
+- `packages/backend/src/finguard/models/privacy_policy.py`
+- `packages/backend/src/finguard/schemas/privacy.py`
+- `packages/backend/src/finguard/schemas/reviews.py`
+- `packages/backend/src/finguard/api/reconciliation.py`
+- `packages/backend/src/finguard/api/reviews.py`
+- `packages/backend/migrations/versions/0017_document_screening.py` (new)
+- `packages/backend/migrations/versions/0018_procurement_audit.py` (new)
+- `apps/web/src/app/workbench.tsx`
+- `apps/web/src/app/globals.css`
+- `tests/test_text_extraction.py` (new)
+- `tests/test_prompt_guard.py` (new)
+- `tests/test_extraction.py`
+- `tests/test_worker.py`
+- `tests/test_pii.py`
+- `tests/test_config.py`
+- `tests/test_reconciliation_api.py`
+- `.env.example`
+- `docker-compose.yml`
+- `infra/terraform/compute.tf`
+- `infra/terraform/variables.tf`
+- `infra/terraform/security.tf`
+- `infra/terraform/outputs.tf`
+- `scripts/aws-demo.sh`
+- `README.md`
+
+### Checks and results
+
+- Fresh local venv provisioned with project dev dependencies (Docker initially stopped; local Postgres container started for database tests).
+- Fresh temporary database `weesil_test_pg` created in local `weesil-db-1` container:
+  - `alembic upgrade head` — passed through `0018_procurement_audit`.
+  - `pytest -q` with mock providers — `140 passed, 1 skipped`.
+- `.venv/bin/ruff format --check .` — passed (114 files formatted).
+- `.venv/bin/ruff check .` — passed.
+- `.venv/bin/mypy packages/backend/src services/api` — passed, no issues in 62 source files.
+- Frontend in `apps/web`:
+  - `npm run lint` — passed.
+  - `npm run typecheck` — passed.
+- `docker compose config -q` — passed.
+- `terraform fmt -check` on changed Terraform files — passed.
+- `bash -n scripts/aws-demo.sh` — passed.
+- `git diff --check` — passed.
+
+### Decisions
+
+- Web PDFs with an embedded text layer bypass OCR.space to reduce external calls and avoid OCR.space's 1 MB / 3-page limits; scanned PDFs and images fall back to the configured OCR provider.
+- Production Terraform defaults `prompt_guard_provider` to `groq` (fail-closed); local Docker defaults to the deterministic mock provider.
+- Redaction protects business validation fields (GSTIN, document numbers, dates, amounts) using explicit pre-LLM spans, while personal identifiers are still redacted by Presidio.
+- PO deletion is allowed only when no goods receipt or reconciliation history references the order; deletion is recorded as an append-only procurement audit event.
+- Workspace PO list shows all tenant POs (with supplier names) so stale/conflicting POs can be removed, while invoice matching remains supplier-filtered.
+
+### Limitations and notes
+
+- No live Groq Prompt Guard, OCR.space, Textract, or OpenAI calls were executed in this verification; provider contracts are covered by mocked tests and HTTP stubs.
+- No browser automation was available for visual verification of the new PO list/delete UI; lint and typecheck passed.
+- Mixed PDFs containing both an embedded text layer and scanned pages are treated as text-layer documents when the text layer has meaningful content; per-page OCR fallback is not implemented.
+- The Presidio business-field protection uses configured regex patterns and should be reviewed against additional real invoice layouts; it is not a claim of complete PII removal.
+- The repository has no `docs/ROADMAP.md` despite `AGENTS.md` referencing it.
+- `test_documents.py` requires a fresh database because it asserts an empty `documents` table; checks used the temporary database and should drop it after verification.
+
+### Next action
+
+- User review/approval of the text-first extraction, Presidio/Prompt Guard pipeline, PO deletion safeguards and UI. Stop before the next milestone.
+
 ## 2026-12-26 — Multimodal document extraction with strict schemas
 
 ### Completed

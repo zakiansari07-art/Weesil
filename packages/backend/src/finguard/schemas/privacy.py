@@ -11,6 +11,11 @@ class AnonymizedContentRead(BaseModel):
     extraction_run_id: UUID
     anonymized_text: str
     entity_types: list[str]
+    prompt_guard_provider: str | None = None
+    prompt_guard_model: str | None = None
+    prompt_guard_score: float | None = None
+    prompt_guard_decision: str | None = None
+    prompt_guard_checked_at: datetime | None = None
     created_at: datetime
 
 

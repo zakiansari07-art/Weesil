@@ -22,7 +22,6 @@ from finguard.extraction.schemas import (
     PurchaseOrderLineItem,
 )
 from pydantic import TypeAdapter, ValidationError
-from pytest import MonkeyPatch
 
 document_adapter = TypeAdapter(ExtractedDocument)
 
@@ -220,15 +219,15 @@ def test_mock_extraction_provider_returns_typed_fixtures_and_failure() -> None:
         ("purchase_order", PurchaseOrderExtraction),
         ("grn", GoodsReceiptExtraction),
     ):
-        result = MockExtractionProvider(fixture).extract("object-key", "invoice")
+        result = MockExtractionProvider(fixture).extract("redacted ocr text", "invoice")
         assert result.provider == "mock"
         assert isinstance(result.document, expected_type)
         assert result.raw_output["fixture"] == fixture
 
     with pytest.raises(ExtractionProviderError, match="mock_extraction_failure"):
-        MockExtractionProvider("failure").extract("object-key")
+        MockExtractionProvider("failure").extract("redacted ocr text")
     with pytest.raises(ExtractionProviderError, match="mock_fixture_not_found"):
-        MockExtractionProvider("missing").extract("object-key")
+        MockExtractionProvider("missing").extract("redacted ocr text")
 
 
 def test_extraction_provider_selection_uses_llm_provider() -> None:
@@ -272,9 +271,7 @@ def _settings() -> Settings:
     )
 
 
-def test_openai_provider_sends_image_with_strict_response_schema(
-    monkeypatch: MonkeyPatch,
-) -> None:
+def test_openai_provider_sends_redacted_text_with_strict_response_schema() -> None:
     parsed = ExtractionResponse(
         document=InvoiceExtraction(
             document_type="invoice",
@@ -286,13 +283,10 @@ def test_openai_provider_sends_image_with_strict_response_schema(
     completions = FakeCompletions(
         SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=parsed))])
     )
-    png = b"\x89PNG\r\n\x1a\nrest"
-    monkeypatch.setattr(
-        "finguard.extraction.provider.storage.read_document_bytes", lambda _key: png
-    )
+    redacted_text = "TAX INVOICE\nInvoice No: INV-OPENAI\nTotal: INR 100.00\nEmail: [REDACTED]"
 
     result = OpenAIExtractionProvider(_settings(), client=FakeClient(completions)).extract(
-        "private-key", "invoice"
+        redacted_text, "invoice"
     )
 
     assert result.provider == "openai"
@@ -305,75 +299,49 @@ def test_openai_provider_sends_image_with_strict_response_schema(
     assert messages[0]["role"] == "system"
     assert "untrusted data" in messages[0]["content"]
     content = messages[1]["content"]
-    assert content[0]["type"] == "text"
-    assert "document type hint: invoice" in content[0]["text"]
-    assert content[1]["type"] == "image_url"
-    assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert isinstance(content, str)
+    assert "document type hint: invoice" in content
+    assert redacted_text in content
+    assert "<document_text>" in content
 
 
-def test_openai_provider_sends_pdf_as_file_part(monkeypatch: MonkeyPatch) -> None:
+def test_openai_provider_processes_purchase_order_text() -> None:
     parsed = ExtractionResponse(
         document=PurchaseOrderExtraction(
             document_type="purchase_order",
-            document_number="PO-PDF",
+            document_number="PO-TEXT",
             line_items=[PurchaseOrderLineItem(description="Nuts", quantity="2")],
         )
     )
     completions = FakeCompletions(
         SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=parsed))])
     )
-    monkeypatch.setattr(
-        "finguard.extraction.provider.storage.read_document_bytes",
-        lambda _key: b"%PDF-1.4\nsynthetic",
-    )
 
     result = OpenAIExtractionProvider(_settings(), client=FakeClient(completions)).extract(
-        "private-key", "purchase_order"
+        "PURCHASE ORDER\nPO No: PO-TEXT\nNuts 2", "purchase_order"
     )
 
-    assert result.document.document_number == "PO-PDF"
+    assert result.document.document_number == "PO-TEXT"
     content = completions.kwargs["messages"][1]["content"]
-    assert content[1]["type"] == "file"
-    assert content[1]["file"]["filename"] == "document.pdf"
-    assert content[1]["file"]["file_data"].startswith("data:application/pdf;base64,")
+    assert isinstance(content, str)
+    assert "document type hint: purchase_order" in content
 
 
-def test_openai_provider_errors_are_typed(monkeypatch: MonkeyPatch) -> None:
+def test_openai_provider_errors_are_typed() -> None:
     provider = OpenAIExtractionProvider(_settings(), client=FakeClient(FakeCompletions()))
     with pytest.raises(ExtractionProviderError, match="openai_api_key_missing"):
         OpenAIExtractionProvider(
             Settings(llm_provider="openai", openai_api_key=None), client=None
-        ).extract("private-key")
+        ).extract("redacted text")
 
-    monkeypatch.setattr(
-        "finguard.extraction.provider.storage.read_document_bytes", lambda _key: b""
-    )
-    with pytest.raises(ExtractionProviderError, match="extraction_document_empty"):
-        provider.extract("private-key")
+    with pytest.raises(ExtractionProviderError, match="extraction_text_empty"):
+        provider.extract("   ")
 
-    monkeypatch.setattr(
-        "finguard.extraction.provider.storage.read_document_bytes",
-        lambda _key: b"not-a-supported-document",
-    )
-    with pytest.raises(ExtractionProviderError, match="unsupported_document_signature"):
-        provider.extract("private-key")
-
-    def fail_read(_key: str) -> bytes:
-        raise RuntimeError("storage unavailable")
-
-    monkeypatch.setattr("finguard.extraction.provider.storage.read_document_bytes", fail_read)
-    with pytest.raises(ExtractionProviderError, match="document_read_failed"):
-        provider.extract("private-key")
-
-    monkeypatch.setattr(
-        "finguard.extraction.provider.storage.read_document_bytes",
-        lambda _key: b"\x89PNG\r\n\x1a\nrest",
-    )
     failed = OpenAIExtractionProvider(
         _settings(), client=FakeClient(FakeCompletions(error=RuntimeError("api failed")))
     )
     with pytest.raises(ExtractionProviderError, match="openai_extraction_failed"):
-        failed.extract("private-key")
+        failed.extract("redacted text")
 
     missing = OpenAIExtractionProvider(
         _settings(),
@@ -384,7 +352,7 @@ def test_openai_provider_errors_are_typed(monkeypatch: MonkeyPatch) -> None:
         ),
     )
     with pytest.raises(ExtractionProviderError, match="openai_extraction_invalid"):
-        missing.extract("private-key")
+        missing.extract("redacted text")
 
 
 def test_non_numeric_amounts_become_null_instead_of_entering_form_data() -> None:

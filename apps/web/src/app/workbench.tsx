@@ -56,13 +56,14 @@ const SESSION_KEY = "finguard.local-session";
 type WorkspacePage = "dashboard" | "cases" | "reviews" | "admin" | "activity";
 type WorkspaceAuditEvent = {
   id: string;
-  source: "document" | "membership";
+  source: "document" | "membership" | "procurement";
   event_type: string;
   actor_id: string;
   created_at: string;
   details: Record<string, unknown>;
   document_id?: string | null;
   target_user_id?: string | null;
+  purchase_order_id?: string | null;
 };
 const EXTRACTION_FIELDS = [
   ["document_type", "Document type"],
@@ -185,8 +186,17 @@ function emptyDetail(): DetailState {
 function extractionFailureMessage(code: string | null): string {
   const messages: Record<string, string> = {
     openai_api_key_missing: "OpenAI API key is missing. Add OPENAI_API_KEY to .env and restart the worker.",
-    openai_extraction_failed: "The multimodal extraction model could not process this document. Retry or check the worker logs.",
+    openai_extraction_failed: "The extraction model could not process this document. Retry or check the worker logs.",
     openai_extraction_invalid: "The extraction model returned an invalid structured result. Retry extraction.",
+    extraction_text_empty: "No readable text was available for extraction. Retry or upload a clearer document.",
+    document_text_empty: "The OCR provider returned no text for this document. Upload a clearer PDF, JPG, or PNG.",
+    document_text_extraction_failed: "Weesil could not extract text from this document. Check the OCR provider and retry.",
+    pii_redaction_failed: "Weesil could not redact sensitive information, so the document was not sent to the LLM. Retry extraction.",
+    prompt_injection_detected: "Prompt-injection content was detected in this document. The document was blocked before LLM processing; review the source manually.",
+    prompt_guard_unavailable: "The prompt-injection screening service is unavailable, so the document was not sent to the LLM. Retry later.",
+    prompt_guard_timeout: "The prompt-injection screening service timed out, so the document was not sent to the LLM. Retry later.",
+    prompt_guard_invalid_response: "The prompt-injection screening service returned an invalid result, so the document was not sent to the LLM. Retry later.",
+    prompt_guard_api_key_missing: "Prompt Guard API key is missing. Add GROQ_API_KEY to .env and restart the worker.",
     document_read_failed: "Weesil could not read the uploaded private document. Retry or upload it again.",
     extraction_document_empty: "The uploaded document is empty. Upload a valid PDF, JPG, or PNG.",
     unsupported_document_signature: "The uploaded file signature is unsupported. Upload a PDF, JPG, or PNG.",
@@ -800,6 +810,14 @@ export default function Workbench() {
     setNotice("Case and its uploaded documents deleted.");
   };
 
+  const deletePurchaseOrder = async (order: PurchaseOrder) => {
+    if (!session || !window.confirm(`Delete purchase order ${order.number}?`)) return;
+    await apiRequest(session, `/purchase-orders/${order.id}`, { method: "DELETE" });
+    if (selectedPoId === order.id) setSelectedPoId("");
+    setNotice(`Purchase order ${order.number} deleted.`);
+    await refreshWorkspace();
+  };
+
   const createPurchaseOrder = async () => {
     if (!session || !selectedCase?.vendor_id) {
       throw new Error("This case needs a supplier before you can create a purchase order.");
@@ -1186,7 +1204,7 @@ export default function Workbench() {
               <Stage label="Human review" done={reviewState === "approved" || reviewState === "rejected"} active={reviewState === "pending"} number="05" />
             </div> : <div className="step-strip"><Stage label="Upload" done={selectedDocument.status === "stored" || selectedDocument.status === "queued"} active={selectedDocument.status === "queued"} number="01" /><Stage label="Document extraction" done={detail.extraction?.status === "succeeded"} active={selectedDocument.status === "queued" || isExtractionActive(detail.extraction?.status)} number="02" /><Stage label="Verify and save evidence" done={false} active={detail.extraction?.status === "succeeded"} number="03" /></div>}
 
-            {detailLoading ? <div className="empty-state detail-loading"><span className="loading-ring" />Loading document evidence…</div> : selectedDocument.failure_code ? <div className="alert alert-error">Processing failed: {selectedDocument.failure_code}. Check the worker and retry after resolving the issue.</div> : detail.extraction?.status === "failed" ? <div className="alert alert-error extraction-error"><div><strong>Document extraction failed</strong><p>{extractionFailureMessage(detail.extraction.failure_code)}</p></div><button className="button button-secondary button-sm" type="button" disabled={!!busy} onClick={() => void runAction("extraction-retry", async () => { if (!session || !selectedDocumentId) return; await apiRequest(session, `/documents/${selectedDocumentId}/extractions/retry`, { method: "POST" }); setNotice("Extraction retry queued. This panel will refresh as it completes."); })}>{busy === "extraction-retry" ? "Retrying…" : "Retry extraction"}</button></div> : isExtractionActive(detail.extraction?.status) ? <div className="processing-card"><span className="loading-ring" /><div><strong>Extraction is running</strong><p>The worker is processing the uploaded document. This panel refreshes automatically.</p><Badge tone={statusTone(detail.extraction?.status ?? "")}>{labelStatus(detail.extraction?.status ?? "")}</Badge></div></div> : selectedDocument.status !== "stored" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Secure processing in progress</strong><p>The worker is checking the uploaded file, extracting structured fields and redacting sensitive text. This panel refreshes automatically.</p><Badge tone={statusTone(selectedDocument.status)}>{labelStatus(selectedDocument.status)}</Badge></div></div> : !detail.extraction ? <div className="alert alert-warning">The document is stored, but no extraction run is available yet. Refresh in a moment or check worker logs.</div> : <div className={`review-grid ${selectedDocument.document_type === "invoice" ? "" : "review-grid-single"}`}>
+            {detailLoading ? <div className="empty-state detail-loading"><span className="loading-ring" />Loading document evidence…</div> : selectedDocument.failure_code ? <div className="alert alert-error">Processing failed: {selectedDocument.failure_code}. Check the worker and retry after resolving the issue.</div> : detail.extraction?.status === "failed" ? <div className="alert alert-error extraction-error"><div><strong>Document extraction failed</strong><p>{extractionFailureMessage(detail.extraction.failure_code)}</p></div><button className="button button-secondary button-sm" type="button" disabled={!!busy} onClick={() => void runAction("extraction-retry", async () => { if (!session || !selectedDocumentId) return; await apiRequest(session, `/documents/${selectedDocumentId}/extractions/retry`, { method: "POST" }); setNotice("Extraction retry queued. This panel will refresh as it completes."); })}>{busy === "extraction-retry" ? "Retrying…" : "Retry extraction"}</button></div> : isExtractionActive(detail.extraction?.status) ? <div className="processing-card"><span className="loading-ring" /><div><strong>Extraction is running</strong><p>The worker is extracting text, redacting PII, screening for prompt injection and extracting structured fields. This panel refreshes automatically.</p><Badge tone={statusTone(detail.extraction?.status ?? "")}>{labelStatus(detail.extraction?.status ?? "")}</Badge></div></div> : selectedDocument.status !== "stored" ? <div className="processing-card"><span className="loading-ring" /><div><strong>Secure processing in progress</strong><p>The worker is extracting text, redacting PII, screening for prompt injection and extracting structured fields. This panel refreshes automatically.</p><Badge tone={statusTone(selectedDocument.status)}>{labelStatus(selectedDocument.status)}</Badge></div></div> : !detail.extraction ? <div className="alert alert-warning">The document is stored, but no extraction run is available yet. Refresh in a moment or check worker logs.</div> : <div className={`review-grid ${selectedDocument.document_type === "invoice" ? "" : "review-grid-single"}`}>
               <div className="review-main">
                 <section className="panel evidence-panel">
                   <div className="section-heading"><div><span className="section-kicker">01 · SOURCE REVIEW</span><h3>Extracted {selectedDocument.document_type === "purchase_order" ? "PO" : selectedDocument.document_type === "goods_receipt" ? "GRN" : "invoice"} fields</h3><p>Verify values against the original. Saving procurement evidence records your corrections first.</p></div><Badge tone={statusTone(detail.extraction.status)}>{labelStatus(detail.extraction.status)}</Badge></div>
@@ -1208,6 +1226,7 @@ export default function Workbench() {
                     <div className="action-bar"><div><strong>Purchase order & receipt evidence</strong><small>{selectedPODocument ? `${selectedPODocument.number} · ${selectedPODocument.lines.length} PO line${selectedPODocument.lines.length === 1 ? "" : "s"}` : "Add or select a tenant PO to reconcile this invoice."}</small></div><div className="button-row"><button className="button button-quiet button-sm" type="button" onClick={() => { const number = fieldEdits.purchase_order_number ?? ""; setPoNumber(number); setPoUnitPrice(fieldEdits.subtotal ?? ""); setShowPoComposer((value) => !value); }}>{selectedPODocument ? "Add PO" : "Create PO"}</button>{selectedPODocument && <button className="button button-quiet button-sm" type="button" disabled={!!busy} onClick={() => void runAction("receipt", recordFullReceipt)}>Record full receipt</button>}</div></div>
                     {showPoComposer && <div className="nested-form procurement-form"><label className="field"><span>PO number</span><input value={poNumber} onChange={(event) => setPoNumber(event.target.value)} /></label><label className="field"><span>Line description</span><input value={poDescription} onChange={(event) => setPoDescription(event.target.value)} /></label><label className="field"><span>Quantity</span><input inputMode="decimal" value={poQuantity} onChange={(event) => setPoQuantity(event.target.value)} /></label><label className="field"><span>Unit price (INR)</span><input inputMode="decimal" value={poUnitPrice} onChange={(event) => setPoUnitPrice(event.target.value)} /></label><button className="button button-primary" type="button" disabled={!!busy} onClick={() => void runAction("purchase-order", createPurchaseOrder)}>Save purchase order</button></div>}
                     {purchaseOrders.filter((order) => order.vendor_id === selectedCase?.vendor_id).length > 0 && <label className="field po-select"><span>Match purchase order</span><select value={selectedPo?.id ?? ""} onChange={(event) => { setSelectedPoId(event.target.value); const order = purchaseOrders.find((item) => item.id === event.target.value); if (order) setInvoiceLines(order.lines.map((line) => ({ line_number: line.line_number, item_code: line.item_code ?? "", description: line.description, quantity: line.ordered_quantity, unit_price: line.unit_price, amount: line.amount }))); }}><option value="">Select PO</option>{purchaseOrders.filter((order) => order.vendor_id === selectedCase?.vendor_id).map((order) => <option key={order.id} value={order.id}>{order.number}</option>)}</select></label>}
+                    {purchaseOrders.length > 0 && <div className="po-list">{purchaseOrders.map((order) => <div className="po-list-row" key={order.id}><span><b>{order.number}</b> · {vendors.find((vendor) => vendor.id === order.vendor_id)?.name ?? "Unknown supplier"} · {order.lines.length} line{order.lines.length === 1 ? "" : "s"}</span>{canWrite && <button className="button button-danger-outline button-sm" type="button" disabled={!!busy} onClick={() => void runAction("purchase-order-delete", () => deletePurchaseOrder(order))}>Delete PO</button>}</div>)}</div>}
                     {selectedPODocument && <div className="po-summary"><span><b>{selectedPODocument.number}</b> · supplier {shortId(selectedPODocument.vendor_id)}</span>{selectedPODocument.lines.map((line) => <span key={line.id}>{line.description} · {line.ordered_quantity} × {money(line.unit_price)} = {money(line.amount)}</span>)}</div>}
                   </div>
 
@@ -1243,8 +1262,8 @@ export default function Workbench() {
           </section>}
 
           {page === "activity" && <section className="panel activity-panel">
-            <div className="panel-heading"><div><h2>Recent workspace activity</h2><p>Showing up to 100 document and membership events.</p></div></div>
-            {activity.length ? <div className="activity-list">{activity.map((event) => <article className="activity-row" key={event.id}><span className={`activity-icon ${event.source}`}><Icon name={event.source === "membership" ? "settings" : "file"} size={16} /></span><div className="activity-copy"><strong>{event.event_type.replaceAll("_", " ")}</strong><small>{event.source === "membership" ? "Workspace access" : "Document activity"}{event.document_id ? ` · ${shortId(event.document_id)}` : ""}</small><span>{Object.entries(event.details).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`).join(" · ")}</span></div><time dateTime={event.created_at}>{dateLabel(event.created_at)}</time></article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={22} /></span><strong>No activity yet</strong><span>Document changes and workspace access updates will appear here.</span></div>}
+            <div className="panel-heading"><div><h2>Recent workspace activity</h2><p>Showing up to 100 document, procurement and membership events.</p></div></div>
+            {activity.length ? <div className="activity-list">{activity.map((event) => <article className="activity-row" key={event.id}><span className={`activity-icon ${event.source}`}><Icon name={event.source === "membership" ? "settings" : "file"} size={16} /></span><div className="activity-copy"><strong>{event.event_type.replaceAll("_", " ")}</strong><small>{event.source === "membership" ? "Workspace access" : event.source === "procurement" ? "Procurement activity" : "Document activity"}{event.document_id ? ` · ${shortId(event.document_id)}` : ""}{event.purchase_order_id ? ` · PO ${shortId(event.purchase_order_id)}` : ""}</small><span>{Object.entries(event.details).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`).join(" · ")}</span></div><time dateTime={event.created_at}>{dateLabel(event.created_at)}</time></article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={22} /></span><strong>No activity yet</strong><span>Document changes, procurement updates and workspace access events will appear here.</span></div>}
           </section>}
 
           <footer className="page-footer"><span>Weesil · AP control for India</span><span>Private documents · Human decision required · No payment execution</span></footer>
