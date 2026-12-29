@@ -85,7 +85,7 @@ The system assists the review process. Final financial authority remains with th
 
 Weesil follows a modular monolith architecture with dedicated background workers for asynchronous document processing. Financial validation, document intelligence, policy retrieval, and approval workflows remain separate responsibilities.
 
-[Weesil Architecture](docs/assets/architecture-weesil.png)
+![Weesil Architecture](docs/assets/architecture-weesil.png)
 
 ___ 
 
