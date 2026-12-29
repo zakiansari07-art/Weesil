@@ -36,7 +36,7 @@ Instead of checking invoices against separate documents and manually tracing dis
 
 **Document intelligence**
 
-Upload invoices, purchase orders, and goods-receipt notes. Extracted information and line items can be reviewed and corrected before they are used in financial checks.
+Upload invoices, purchase orders, and goods-receipt notes. Weesil reads embedded PDF text (falling back to OCR for scans and images), redacts personal data, screens for prompt injection, and extracts structured fields from redacted text only. Extracted information and line items can be reviewed and corrected before they are used in financial checks.
 
 **Three-way matching**
 
@@ -56,7 +56,11 @@ Give authorised reviewers the information needed to record approval decisions an
 
 **Traceability**
 
-Keep a record of extracted information, corrections, validation results, policy versions, analysis runs, and approval outcomes.
+Keep a record of extracted information, corrections, validation results, policy versions, analysis runs, approval outcomes, and procurement changes such as purchase-order deletions.
+
+**Procurement safeguards**
+
+Purchase orders can be removed only when no goods receipt or reconciliation history references them. Blocked deletions explain the dependency, and successful deletions are written to an append-only procurement audit trail.
 
 ---
 
@@ -143,7 +147,9 @@ flowchart TB
 
     DOC --> S3
     DOC --> QUEUE
+    S3 --> TEXT
     PRIVACY --> DB
+    GUARD --> DB
 
     AP --> MATCH
     MATCH --> VALIDATE
@@ -169,6 +175,7 @@ ___
 - **Asynchronous document processing:** SQS and background workers handle document-processing tasks outside the main request cycle.
 - **Policy-grounded intelligence:** LangGraph orchestrates AI workflows, while policy retrieval provides relevant context for explanations.
 - **Tenant isolation:** Authentication and role-based access controls protect tenant-specific financial records and documents.
+- **Privacy first:** Original documents remain unchanged in private storage. Only redacted text is sent to the LLM, and prompt-injection screening fails closed before extraction.
 - **Human-controlled approvals:** AI assists with analysis and explanations; authorised reviewers retain final decision-making authority.
 
  ---
@@ -207,11 +214,12 @@ Weesil is under active development. The current implementation focuses on establ
 |---|---|
 | Geography | India-focused invoice verification |
 | Currency and tax | INR and GST-related validation |
-| Documents | Invoices, purchase orders, and GRNs |
+| Documents | Invoices, purchase orders, and GRNs with PDF text-layer/OCR extraction and human review |
 | Reconciliation | Invoice-to-PO matching with associated GRN evidence |
+| Procurement safeguards | Reference checks before PO deletion and append-only procurement audit events |
 | Policy | Tenant-scoped policy retrieval |
 | Approval | Human-controlled, single-stage approval |
-| AI | Configurable extraction, LLM, and embedding providers |
+| AI | Configurable OCR, Prompt Guard, extraction, LLM, and embedding providers |
 
 ERP integrations and automated payment execution are outside the current scope.
 
@@ -278,7 +286,7 @@ Authentication and role-based authorisation protect tenant-specific financial re
 
 **Configurable providers**
 
-Document extraction, LLM, and embedding integrations use configurable provider interfaces. Local mock implementations and external services can use the same application interfaces.
+OCR, Prompt Guard screening, document extraction, LLM, and embedding integrations use configurable provider interfaces. Local mock implementations and external services use the same application interfaces.
 
 ---
 
@@ -305,9 +313,16 @@ cd Weesil
 cp .env.example .env
 ```
 
-The default configuration uses local mock providers for document extraction, embeddings, and report generation.
+The default configuration uses local deterministic mock providers for OCR, Prompt Guard screening, extraction, embeddings, LLM analysis, and report generation. PDFs with an embedded text layer are read directly without an external OCR call.
 
 Configure external provider credentials in `.env` when required.
+
+| Setting | Local default | External option |
+|---|---|---|
+| `OCR_PROVIDER` | `mock` | `ocr_space` or `textract` |
+| `LLM_PROVIDER` | `mock` | `openai` |
+| `EMBEDDING_PROVIDER` | `mock` | `openai` |
+| `PROMPT_GUARD_PROVIDER` | `mock` | `groq` |
 
 Never commit API keys or secrets.
 
@@ -385,17 +400,19 @@ OCR_SPACE_API_KEY=<your-ocr-space-api-key>
 # or OCR_PROVIDER=textract for AWS Textract
 ```
 
-For prompt-injection screening, configure Groq's Llama Prompt Guard 2 model (recommended outside local mock mode):
+For prompt-injection screening, configure Groq's Llama Prompt Guard 2 model (recommended outside local mock mode and the Terraform default):
 
 ```env
 PROMPT_GUARD_PROVIDER=groq
 PROMPT_GUARD_MODEL=meta-llama/llama-prompt-guard-2-86m
 PROMPT_GUARD_THRESHOLD=0.5
 PROMPT_GUARD_TIMEOUT_SECONDS=10
+PROMPT_GUARD_MAX_CHARS=1500
 GROQ_API_KEY=<your-groq-api-key>
+GROQ_API_BASE_URL=https://api.groq.com/openai/v1
 ```
 
-Screening is fail-closed: missing keys, timeouts, HTTP errors and invalid scores block extraction with a typed failure code instead of sending unscreened text to the LLM.
+Screening is fail-closed: missing keys, timeouts, HTTP errors and invalid scores block extraction with a typed failure code (`prompt_guard_unavailable`, `prompt_guard_timeout`, `prompt_guard_invalid_response`, `prompt_guard_api_key_missing`) instead of sending unscreened text to the LLM. Detected prompt injection fails with `prompt_injection_detected` and is recorded on the extraction run.
 
 Restart the services:
 
@@ -406,11 +423,13 @@ docker compose up -d
 Additional notes:
 
 - Mock extraction and mock screening use deterministic fixtures; the local default is `PROMPT_GUARD_PROVIDER=mock`.
-- PDFs with an embedded text layer are read with pypdf; scanned PDFs and images use the configured OCR provider (`ocr_space` locally, `textract` on AWS).
-- OpenAI extraction receives only text extracted from the private document after Presidio redaction and Prompt Guard screening, using structured output schemas. Original PDFs or images are not sent to the LLM.
+- PDFs with an embedded text layer are read with pypdf; scanned PDFs and images use the configured OCR provider (`ocr_space` locally, `textract` on AWS). OCR.space's free endpoint limits files to 1 MB and 3 PDF pages.
+- The document pipeline runs in strict order: extract text → Presidio redaction → Prompt Guard screening → structured LLM extraction. Original PDFs or images are never sent to the LLM; only redacted extracted text is sent.
+- Presidio protects business-critical fields needed for validation (GSTIN, document numbers, dates, currency and amounts) while redacting PAN, Aadhaar, bank accounts, phone numbers, emails, and addresses. This field protection is pattern-based and should be reviewed against real invoice layouts.
+- Screening metadata (provider, model, score, decision, timestamp) and the redacted text are stored on `AnonymizedDocumentContent`; original files remain unchanged in private storage.
 - Policy embeddings must use compatible dimensions and provider settings for retrieval to work correctly.
 - Sending documents to an external provider transmits the content required for processing. Review your data-handling requirements before using real financial documents.
-- Keep API keys in `.env` only.
+- Keep API keys in `.env` only. In AWS deployments, configure secrets through Secrets Manager (the deploy script prompts for required keys).
 
 ### Stop the application
 
@@ -447,12 +466,13 @@ docker compose run --rm --no-deps web sh -c 'npm run lint && npm run typecheck &
 Test coverage includes:
 
 - Tenant authorisation.
-- PDF text extraction, OCR normalization, Presidio redaction, Prompt Guard screening and extraction schemas.
-- Financial validation and reconciliation, including purchase-order deletion safeguards.
+- PDF text-layer extraction with OCR fallback, OCR normalization, Presidio redaction with business-field protection, fail-closed Prompt Guard screening (blocked, unavailable, timeout, invalid response), and extraction schemas.
+- Worker pipeline ordering and screening metadata persistence.
+- Financial validation and reconciliation, including duplicate PO/GRN conflict details and purchase-order deletion safeguards with procurement audit events.
 - Policy retrieval and evidence verification.
 - Human approval workflows.
 
-External extraction, LLM, OCR, and AWS calls are mocked in automated tests.
+External extraction, LLM, OCR, Prompt Guard, and AWS calls are mocked in automated tests. Some backend tests expect an empty database, so run the full suite against a fresh temporary database after applying migrations.
 
 ---
 
@@ -500,7 +520,7 @@ From the repository root:
 ./scripts/aws-demo.sh deploy
 ```
 
-The script checks the AWS account and region, presents Terraform plans, and requires confirmation before provisioning resources.
+The script checks the AWS account and region, presents Terraform plans, and requires confirmation before provisioning resources. It prompts for required provider API keys (OpenAI, OCR.space when selected, and Groq for Prompt Guard) and stores them in AWS Secrets Manager rather than in code or state.
 
 Review the deployment plan and expected AWS costs before proceeding.
 
